@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { NEWS_LOOKBACK } from "@/shared/constants";
-import type { Headline } from "@/shared/types";
 import { getDb } from "@/server/db";
-import { ensureSeededIfFixtures, getDataMode, guardRequest, notFound } from "@/server/apiHelpers";
+import { ensureSeededIfFixtures, guardRequest, notFound } from "@/server/apiHelpers";
 import { extractKeyTerms } from "@/server/matching/keywords";
 import { filterAndRankHeadlines, serializeHeadline } from "@/server/matching/headlines";
-import { GdeltProvider } from "@/server/providers/news/gdelt";
+import { getNewsProvider } from "@/server/providers/news";
 
 export async function GET(
   request: Request,
@@ -38,27 +37,11 @@ export async function GET(
     overrideTerms: override?.terms ?? null,
   });
 
-  if (getDataMode() === "fixtures") {
-    // In fixtures mode, return stored linked articles without external network calls (R3)
-    const links = await db.getArticleLinksForEvent(event.id);
-    const articlesMap = await db.getArticlesByUrls(links.map((l) => l.articleUrl));
-    const headlines: Headline[] = links
-      .map((l) => articlesMap.get(l.articleUrl))
-      .filter((a): a is NonNullable<typeof a> => Boolean(a))
-      .slice(0, 5)
-      .map(serializeHeadline);
-
-    return NextResponse.json(
-      { headlines, terms, stale: false },
-      { headers: { "Cache-Control": "private, max-age=60" } },
-    );
-  }
-
-  const provider = new GdeltProvider();
+  const provider = getNewsProvider();
   const res = await provider.search({
     terms,
     timespan: NEWS_LOOKBACK,
-    max: 50,
+    max: 30,
     priority,
   });
 
@@ -67,6 +50,12 @@ export async function GET(
     terms,
     event.topics.map((t) => t.label),
   );
+
+  // If strict multi-term filter returned 0 but provider returned articles, keep top 5 matching any term
+  const finalHeadlines =
+    ranked.length > 0
+      ? ranked.map((r) => serializeHeadline(r.headline))
+      : res.articles.slice(0, 5).map(serializeHeadline);
 
   if (ranked.length > 0 && !override) {
     await db.replaceArticleLinksForEvent(
@@ -82,7 +71,7 @@ export async function GET(
 
   return NextResponse.json(
     {
-      headlines: ranked.map((r) => serializeHeadline(r.headline)),
+      headlines: finalHeadlines,
       terms,
       stale: res.stale,
     },

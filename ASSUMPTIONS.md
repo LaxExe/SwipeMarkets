@@ -31,5 +31,5 @@ Verified against real responses captured on 2026-11-30 into `fixtures/polymarket
 - **`GET /sports`:** returns array of `{ id, sport, name, tags, primaryTagId, series }` where `tags` is a comma-separated string of tag IDs (e.g. `"1,100639,1186,105925"`).
 - **`GET /v2/prices-history`:** returns `{ data: [{ timestamp, price, resolution_seconds }], pagination: { limit, offset, has_more, next_cursor } }`.
 - **`GET /v2/trades`:** returns `{ data: [{ side, token_id, condition_id, size, price, timestamp, outcome, ... }] }`. Trader identity fields (`proxy_wallet`, `transaction_hash`, `name`, `pseudonym`) are stripped immediately at ingestion and in fixture capture (R7).
-- **GDELT DOC 2.0:** Timed out (>10 s) during Phase 0 capture. Phase 3 (News agent) will capture GDELT fixtures with a dedicated timeout and verify `articles[]` fields before implementing `GdeltProvider`.
+- **GDELT DOC 2.0:** Rate-limited this host IP ("Please limit requests to one every 5 seconds", >15 s latency). Added `GoogleNewsRssProvider` (`src/server/providers/news/googleNewsRss.ts`) behind the `NewsProvider` interface (§9.3) as the default primary news provider with `GdeltProvider` as fallback (configurable via `NEWS_PROVIDER=gdelt|rss`). All headlines still pass through `serializeHeadline` (R6) and `canonicalizeUrl` (R8).
 - **Reversible:** yes · **Needs owner input:** no

@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
-import type { CardView } from "@/shared/types";
+import type { CardView, NewsStoryView } from "@/shared/types";
 import { copy } from "@/shared/copy";
-import { formatPricePct } from "@/shared/format";
+import { formatPricePct, formatRelativeTime } from "@/shared/format";
 import { useSession } from "@/stores/session";
 
 const RECENT_KEY = "sm.recentSearches.v1";
@@ -84,9 +84,20 @@ export function ExploreView({ initialQuery = "" }: { initialQuery?: string }) {
     enabled: debounced.length >= 2,
   });
 
+  const topicNewsQuery = useQuery<{ stories: NewsStoryView[] }>({
+    queryKey: ["topic-news", debounced],
+    queryFn: async () => {
+      const res = await fetch(`/api/news?topic=${encodeURIComponent(debounced)}`);
+      if (!res.ok) throw new Error("Failed");
+      return (await res.json()) as { stories: NewsStoryView[] };
+    },
+    enabled: debounced.length >= 2,
+  });
+
   const isSearching = debounced.length >= 2;
   const gridCards = isSearching ? (searchQuery.data?.markets ?? []) : (exploreQuery.data?.cards ?? []);
   const topics = isSearching ? (searchQuery.data?.topics ?? []) : (trendingQuery.data?.topics ?? []);
+  const topicStories = topicNewsQuery.data?.stories ?? [];
 
   const handleSaveAsFeed = async () => {
     if (!debounced) return;
@@ -207,6 +218,57 @@ export function ExploreView({ initialQuery = "" }: { initialQuery?: string }) {
             >
               {copy.saveAsFeed}
             </button>
+          )}
+        </div>
+      )}
+
+      {/* Topic news when a topic is tapped or searched */}
+      {isSearching && (topicNewsQuery.isLoading || topicStories.length > 0) && (
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between">
+            <span
+              className="text-[11px] font-medium uppercase tracking-[0.06em]"
+              style={{ color: "var(--text-3)" }}
+            >
+              {copy.tabNews}
+            </span>
+            <button
+              type="button"
+              onClick={() => router.push(`/news?topic=${encodeURIComponent(debounced)}`)}
+              className="text-[12px]"
+              style={{ color: "var(--text-2)" }}
+            >
+              More
+            </button>
+          </div>
+          {topicNewsQuery.isLoading ? (
+            <div className="space-y-2">
+              <div className="h-12 rounded-[10px]" style={{ backgroundColor: "var(--card)" }} />
+              <div className="h-12 rounded-[10px]" style={{ backgroundColor: "var(--card)" }} />
+            </div>
+          ) : (
+            <div
+              className="divide-y rounded-[14px] border px-3.5"
+              style={{ backgroundColor: "var(--card)", borderColor: "var(--line)" }}
+            >
+              {topicStories.slice(0, 4).map((s) => (
+                <a
+                  key={s.id}
+                  href={s.lead.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="block py-3"
+                  style={{ borderColor: "var(--line)" }}
+                >
+                  <p className="line-clamp-2 text-[14px] font-medium leading-[19px]" style={{ color: "var(--text)" }}>
+                    {s.lead.title}
+                  </p>
+                  <p className="mt-0.5 text-[12px]" style={{ color: "var(--text-2)" }}>
+                    {s.lead.domain} · {formatRelativeTime(s.lead.publishedAt)}
+                  </p>
+                </a>
+              ))}
+            </div>
           )}
         </div>
       )}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { CATEGORIES, type NewsStoryView } from "@/shared/types";
 import { copy } from "@/shared/copy";
 import { formatPricePct, formatRelativeTime } from "@/shared/format";
@@ -13,12 +13,17 @@ import { StoryViewer } from "./StoryViewer";
 
 const FILTER_TABS = ["All", ...CATEGORIES.filter((c) => c !== "Other")] as const;
 
-export function NewsFeed() {
+export function NewsFeed({ initialTopic = "" }: { initialTopic?: string }) {
   const router = useRouter();
   const [sort, setSort] = useState<"latest" | "active">("latest");
   const [category, setCategory] = useState<string>("All");
+  const [topic, setTopic] = useState<string>(initialTopic);
   const [activeRingId, setActiveRingId] = useState<string | null>(null);
   const [seenRings, setSeenRings] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    setTopic(initialTopic);
+  }, [initialTopic]);
 
   useEffect(() => {
     try {
@@ -50,11 +55,21 @@ export function NewsFeed() {
     },
   });
 
+  const trendingQuery = useQuery<{ topics: Array<{ slug: string; label: string }> }>({
+    queryKey: ["trending"],
+    queryFn: async () => {
+      const res = await fetch("/api/trending");
+      if (!res.ok) throw new Error("Failed");
+      return (await res.json()) as { topics: Array<{ slug: string; label: string }> };
+    },
+  });
+
   const newsQuery = useQuery<{ stories: NewsStoryView[]; nextCursor: string | null }>({
-    queryKey: ["news-feed", sort, category],
+    queryKey: ["news-feed", sort, category, topic],
     queryFn: async () => {
       const params = new URLSearchParams({ sort });
-      if (category !== "All") params.set("category", category);
+      if (topic) params.set("topic", topic);
+      else if (category !== "All") params.set("category", category);
       const res = await fetch(`/api/news?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to load news");
       return (await res.json()) as { stories: NewsStoryView[]; nextCursor: string | null };
@@ -63,6 +78,7 @@ export function NewsFeed() {
 
   const rings = moversQuery.data?.rings ?? [];
   const stories = newsQuery.data?.stories ?? [];
+  const trendingTopics = trendingQuery.data?.topics ?? [];
   const twelveHoursAgo = Date.now() - 12 * 60 * 60 * 1000;
 
   return (
@@ -140,12 +156,15 @@ export function NewsFeed() {
         style={{ borderColor: "var(--line)" }}
       >
         {FILTER_TABS.map((tab) => {
-          const active = tab === category;
+          const active = !topic && tab === category;
           return (
             <button
               key={tab}
               type="button"
-              onClick={() => setCategory(tab)}
+              onClick={() => {
+                setTopic("");
+                setCategory(tab);
+              }}
               className="shrink-0 py-2.5 text-[14px] font-medium"
               style={{
                 color: active ? "var(--text)" : "var(--text-2)",
@@ -157,6 +176,40 @@ export function NewsFeed() {
           );
         })}
       </div>
+
+      {/* Topic chips row — tap any topic to load news for it */}
+      {(trendingTopics.length > 0 || topic) && (
+        <div className="flex items-center gap-2 overflow-x-auto px-5 pt-3 pb-1">
+          {topic && !trendingTopics.some((t) => t.label.toLowerCase() === topic.toLowerCase()) && (
+            <button
+              type="button"
+              onClick={() => setTopic("")}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium"
+              style={{ backgroundColor: "var(--text)", color: "var(--bg)" }}
+            >
+              {topic}
+              <X size={12} />
+            </button>
+          )}
+          {trendingTopics.slice(0, 10).map((t) => {
+            const selected = topic.toLowerCase() === t.label.toLowerCase();
+            return (
+              <button
+                key={t.slug}
+                type="button"
+                onClick={() => setTopic(selected ? "" : t.label)}
+                className="h-8 shrink-0 rounded-full px-3 text-[13px]"
+                style={{
+                  backgroundColor: selected ? "var(--text)" : "var(--card-2)",
+                  color: selected ? "var(--bg)" : "var(--text)",
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Stories list */}
       <div className="divide-y px-5" style={{ borderColor: "var(--line)" }}>

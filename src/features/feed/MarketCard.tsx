@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { motion, useMotionValue, useTransform, type PanInfo } from "motion/react";
 import { Bookmark, Heart, MoreHorizontal, Share2, X } from "lucide-react";
 import type { CardView } from "@/shared/types";
@@ -44,12 +45,6 @@ export function MarketCard({
   const leftOpacity = useTransform(x, [-117, -12], [1, 0]);
 
   const topTopic = card.topics[0]?.label;
-  const metaTop = card.matchedTerm
-    ? `${card.category} · ⌕ ${card.matchedTerm}`
-    : topTopic
-      ? `${card.category} · ${topTopic}`
-      : card.category;
-
   const endStr = formatEndDate(card.endDate);
   const metaBottom = [formatVolume(card.volume24h), endStr].filter(Boolean).join(" · ");
   const longQuestion = card.question.length > 90;
@@ -205,9 +200,24 @@ export function MarketCard({
           onClick={handleBodyClick}
           className="flex flex-1 cursor-pointer flex-col justify-center pr-11"
         >
-          {/* 1. Meta line */}
+          {/* 1. Meta line (topic tappable to view news for that topic) */}
           <p className="text-[13px] leading-[18px]" style={{ color: "var(--text-2)" }}>
-            {metaTop}
+            <span>{card.category}</span>
+            {card.matchedTerm ? (
+              <span> · ⌕ {card.matchedTerm}</span>
+            ) : topTopic ? (
+              <>
+                {" · "}
+                <Link
+                  href={`/news?topic=${encodeURIComponent(topTopic)}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="hover:underline"
+                  style={{ color: "var(--text-2)" }}
+                >
+                  {topTopic}
+                </Link>
+              </>
+            ) : null}
           </p>
 
           {/* 2. Question */}
