@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// ===============================================================
+// SwipeMarkets — Cloud Firestore Security Rules
+// ===============================================================
+//
+// Architecture & Access Model (Non-Negotiable Rule R2):
+//   - SwipeMarkets is a read-only prediction market web app built
+//     with Next.js 15 App Router on Vercel.
+//   - The browser NEVER communicates directly with Cloud Firestore
+//     or any third-party service. No Firebase client SDK is bundled
+//     or authorized to access this database.
+//   - All database reads and writes occur strictly server-side via
+//     Next.js `/api/*` route handlers and background workers using
+//     the `firebase-admin` SDK, which authenticates with a service
+//     account and bypasses Firestore Security Rules.
+//
+// Security Posture:
+//   - Default-deny ALL client SDK reads and writes across every
+//     collection, subcollection, and document in the database.
+//   - If client-side Firestore access is ever introduced in the
+//     future, explicit collection-level rules with authentication,
+//     authorization, and strict schema validation must be authored
+//     and audited before enabling any `allow` condition.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny all direct client SDK reads and writes to all documents
+    // and subcollections. Server-side `firebase-admin` access is
+    // unaffected by these rules.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

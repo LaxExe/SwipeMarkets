@@ -20,6 +20,11 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 
+# Local dev data
+.data/
+playwright-report/
+test-results/
+
 # OS / Editor
 .DS_Store
 *.log

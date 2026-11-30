@@ -1,0 +1,35 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/schedules/sync-events/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    },
+    "src/app/api/schedules/sync-hot-prices/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    },
+    "src/app/api/schedules/sync-tags/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    },
+    "src/app/api/schedules/cleanup/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "sync-events": {
+      "schedule": "*/5 * * * *",
+      "function": "api/schedules/sync-events"
+    },
+    "sync-hot-prices": {
+      "schedule": "* * * * *",
+      "function": "api/schedules/sync-hot-prices"
+    },
+    "sync-tags": {
+      "schedule": "0 */6 * * *",
+      "function": "api/schedules/sync-tags"
+    },
+    "cleanup": {
+      "schedule": "0 4 * * *",
+      "function": "api/schedules/cleanup"
+    }
+  }
+}
