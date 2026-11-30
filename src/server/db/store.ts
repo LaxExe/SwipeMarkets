@@ -1,8 +1,18 @@
 import type {
+  ArticleDoc,
+  ArticleLinkDoc,
+  DeviceDoc,
   EventDoc,
+  HiddenDoc,
   HotEventDoc,
+  ImpressionDoc,
+  InterestDoc,
   MarketDoc,
+  NewsQueryCacheDoc,
   ProviderCacheDoc,
+  SearchTermOverrideDoc,
+  StoryDoc,
+  SwipeDoc,
   SyncRunDoc,
   TagDoc,
 } from "./models";
@@ -47,10 +57,41 @@ export interface DataStore {
   listTags(): Promise<TagDoc[]>;
   getSportsTagSlugs(): Promise<Set<string>>;
 
-  // Device state (Phase 0/1 minimal reads for feed building)
+  // Device state (Ranking, Saved, Hidden, Impressions, Swipes)
+  getOrCreateDevice(deviceId: string): Promise<DeviceDoc>;
+  markDeviceOnboarded(deviceId: string, nowIso: string): Promise<void>;
   getSavedEventIds(deviceId: string): Promise<Set<string>>;
+  saveEvent(deviceId: string, eventId: string, nowIso: string): Promise<void>;
+  unsaveEvent(deviceId: string, eventId: string): Promise<void>;
   getHiddenEventIds(deviceId: string): Promise<Set<string>>;
   getHiddenTopicSlugs(deviceId: string): Promise<Set<string>>;
+  listHidden(deviceId: string): Promise<HiddenDoc[]>;
+  addHidden(doc: HiddenDoc): Promise<void>;
+  removeHidden(deviceId: string, targetType: "event" | "topic", targetId: string): Promise<void>;
+
+  // Interests & Swipes & Impressions
+  listInterests(deviceId: string): Promise<InterestDoc[]>;
+  upsertInterests(docs: InterestDoc[]): Promise<void>;
+  deleteInterest(deviceId: string, key: string): Promise<void>;
+  createSwipe(swipe: SwipeDoc): Promise<void>;
+  getSwipe(deviceId: string, swipeId: string): Promise<SwipeDoc | null>;
+  markSwipeUndone(deviceId: string, swipeId: string, nowIso: string): Promise<void>;
+  listSessionSwipes(deviceId: string, sessionId: string): Promise<SwipeDoc[]>;
+  recordImpressions(impressions: ImpressionDoc[]): Promise<void>;
+  listRecentImpressions(deviceId: string, sinceIso: string): Promise<ImpressionDoc[]>;
+  resetRecommendations(deviceId: string): Promise<void>;
+
+  // News & Headlines
+  getSearchTermOverride(deviceId: string, eventId: string): Promise<SearchTermOverrideDoc | null>;
+  setSearchTermOverride(doc: SearchTermOverrideDoc): Promise<void>;
+  upsertArticles(articles: ArticleDoc[]): Promise<void>;
+  getArticlesByUrls(urls: string[]): Promise<Map<string, ArticleDoc>>;
+  replaceArticleLinksForEvent(eventId: string, links: ArticleLinkDoc[]): Promise<void>;
+  getArticleLinksForEvent(eventId: string): Promise<ArticleLinkDoc[]>;
+  getNewsQueryCache(queryKey: string): Promise<NewsQueryCacheDoc | null>;
+  setNewsQueryCache(doc: NewsQueryCacheDoc): Promise<void>;
+  replaceStoriesForCategory(category: string, stories: StoryDoc[]): Promise<void>;
+  listStories(opts?: { category?: string; sort?: "latest" | "active"; limit?: number }): Promise<StoryDoc[]>;
 
   // Provider Cache
   getProviderCache(key: string): Promise<ProviderCacheDoc | null>;

@@ -2,13 +2,22 @@ import fs from "node:fs";
 import path from "node:path";
 import type { DataStore } from "./store";
 import type {
+  ArticleDoc,
+  ArticleLinkDoc,
+  DeviceDoc,
   EventDoc,
   HiddenDoc,
   HotEventDoc,
+  ImpressionDoc,
+  InterestDoc,
   JobLockDoc,
   MarketDoc,
+  NewsQueryCacheDoc,
   ProviderCacheDoc,
   SavedDoc,
+  SearchTermOverrideDoc,
+  StoryDoc,
+  SwipeDoc,
   SyncRunDoc,
   TagDoc,
 } from "./models";
@@ -17,8 +26,17 @@ interface LocalDbSnapshot {
   events: Record<string, EventDoc>;
   markets: Record<string, MarketDoc>;
   tags: Record<string, TagDoc>;
+  devices: Record<string, DeviceDoc>;
   saved: Record<string, SavedDoc>;
   hidden: Record<string, HiddenDoc>;
+  interests: Record<string, InterestDoc>;
+  swipes: Record<string, SwipeDoc>;
+  impressions: Record<string, ImpressionDoc>;
+  searchTermOverrides: Record<string, SearchTermOverrideDoc>;
+  articles: Record<string, ArticleDoc>;
+  articleLinks: Record<string, ArticleLinkDoc>;
+  stories: Record<string, StoryDoc>;
+  newsQueryCache: Record<string, NewsQueryCacheDoc>;
   providerCache: Record<string, ProviderCacheDoc>;
   hotEvents: Record<string, HotEventDoc>;
   jobLocks: Record<string, JobLockDoc>;
@@ -30,8 +48,17 @@ function emptySnapshot(): LocalDbSnapshot {
     events: {},
     markets: {},
     tags: {},
+    devices: {},
     saved: {},
     hidden: {},
+    interests: {},
+    swipes: {},
+    impressions: {},
+    searchTermOverrides: {},
+    articles: {},
+    articleLinks: {},
+    stories: {},
+    newsQueryCache: {},
     providerCache: {},
     hotEvents: {},
     jobLocks: {},
@@ -216,12 +243,47 @@ export class LocalDataStore implements DataStore {
     return out;
   }
 
+  async getOrCreateDevice(deviceId: string): Promise<DeviceDoc> {
+    const existing = this.data.devices[deviceId];
+    const nowIso = new Date().toISOString();
+    if (existing) {
+      existing.lastActiveAt = nowIso;
+      return existing;
+    }
+    const created: DeviceDoc = {
+      id: deviceId,
+      createdAt: nowIso,
+      lastActiveAt: nowIso,
+      onboardedAt: null,
+    };
+    this.data.devices[deviceId] = created;
+    this.persist();
+    return created;
+  }
+
+  async markDeviceOnboarded(deviceId: string, nowIso: string): Promise<void> {
+    const dev = await this.getOrCreateDevice(deviceId);
+    dev.onboardedAt = nowIso;
+    dev.lastActiveAt = nowIso;
+    this.persist();
+  }
+
   async getSavedEventIds(deviceId: string): Promise<Set<string>> {
     const out = new Set<string>();
     for (const s of Object.values(this.data.saved)) {
       if (s.deviceId === deviceId) out.add(s.eventId);
     }
     return out;
+  }
+
+  async saveEvent(deviceId: string, eventId: string, nowIso: string): Promise<void> {
+    this.data.saved[`${deviceId}:${eventId}`] = { deviceId, eventId, createdAt: nowIso };
+    this.persist();
+  }
+
+  async unsaveEvent(deviceId: string, eventId: string): Promise<void> {
+    delete this.data.saved[`${deviceId}:${eventId}`];
+    this.persist();
   }
 
   async getHiddenEventIds(deviceId: string): Promise<Set<string>> {
@@ -238,6 +300,174 @@ export class LocalDataStore implements DataStore {
       if (h.deviceId === deviceId && h.targetType === "topic") out.add(h.targetId);
     }
     return out;
+  }
+
+  async listHidden(deviceId: string): Promise<HiddenDoc[]> {
+    return Object.values(this.data.hidden).filter((h) => h.deviceId === deviceId);
+  }
+
+  async addHidden(doc: HiddenDoc): Promise<void> {
+    this.data.hidden[`${doc.deviceId}:${doc.targetType}:${doc.targetId}`] = doc;
+    this.persist();
+  }
+
+  async removeHidden(
+    deviceId: string,
+    targetType: "event" | "topic",
+    targetId: string,
+  ): Promise<void> {
+    delete this.data.hidden[`${deviceId}:${targetType}:${targetId}`];
+    this.persist();
+  }
+
+  async listInterests(deviceId: string): Promise<InterestDoc[]> {
+    return Object.values(this.data.interests).filter((i) => i.deviceId === deviceId);
+  }
+
+  async upsertInterests(docs: InterestDoc[]): Promise<void> {
+    for (const doc of docs) {
+      this.data.interests[`${doc.deviceId}:${doc.key}`] = doc;
+    }
+    this.persist();
+  }
+
+  async deleteInterest(deviceId: string, key: string): Promise<void> {
+    delete this.data.interests[`${deviceId}:${key}`];
+    this.persist();
+  }
+
+  async createSwipe(swipe: SwipeDoc): Promise<void> {
+    this.data.swipes[`${swipe.deviceId}:${swipe.id}`] = swipe;
+    this.persist();
+  }
+
+  async getSwipe(deviceId: string, swipeId: string): Promise<SwipeDoc | null> {
+    return this.data.swipes[`${deviceId}:${swipeId}`] ?? null;
+  }
+
+  async markSwipeUndone(deviceId: string, swipeId: string, nowIso: string): Promise<void> {
+    const s = this.data.swipes[`${deviceId}:${swipeId}`];
+    if (s) {
+      s.undoneAt = nowIso;
+      this.persist();
+    }
+  }
+
+  async listSessionSwipes(deviceId: string, sessionId: string): Promise<SwipeDoc[]> {
+    return Object.values(this.data.swipes).filter(
+      (s) => s.deviceId === deviceId && s.sessionId === sessionId && !s.undoneAt,
+    );
+  }
+
+  async recordImpressions(impressions: ImpressionDoc[]): Promise<void> {
+    for (const imp of impressions) {
+      this.data.impressions[`${imp.deviceId}:${imp.eventId}:${imp.sessionId}`] = imp;
+    }
+    this.persist();
+  }
+
+  async listRecentImpressions(deviceId: string, sinceIso: string): Promise<ImpressionDoc[]> {
+    const cutoff = Date.parse(sinceIso);
+    return Object.values(this.data.impressions).filter(
+      (i) => i.deviceId === deviceId && Date.parse(i.seenAt) >= cutoff,
+    );
+  }
+
+  async resetRecommendations(deviceId: string): Promise<void> {
+    for (const [k, v] of Object.entries(this.data.interests)) {
+      if (v.deviceId === deviceId) delete this.data.interests[k];
+    }
+    for (const [k, v] of Object.entries(this.data.hidden)) {
+      if (v.deviceId === deviceId) delete this.data.hidden[k];
+    }
+    for (const [k, v] of Object.entries(this.data.impressions)) {
+      if (v.deviceId === deviceId) delete this.data.impressions[k];
+    }
+    for (const [k, v] of Object.entries(this.data.swipes)) {
+      if (v.deviceId === deviceId) delete this.data.swipes[k];
+    }
+    this.persist();
+  }
+
+  async getSearchTermOverride(
+    deviceId: string,
+    eventId: string,
+  ): Promise<SearchTermOverrideDoc | null> {
+    return this.data.searchTermOverrides[`${deviceId}:${eventId}`] ?? null;
+  }
+
+  async setSearchTermOverride(doc: SearchTermOverrideDoc): Promise<void> {
+    this.data.searchTermOverrides[`${doc.deviceId}:${doc.eventId}`] = doc;
+    this.persist();
+  }
+
+  async upsertArticles(articles: ArticleDoc[]): Promise<void> {
+    for (const a of articles) {
+      this.data.articles[a.url] = a;
+    }
+    this.persist();
+  }
+
+  async getArticlesByUrls(urls: string[]): Promise<Map<string, ArticleDoc>> {
+    const map = new Map<string, ArticleDoc>();
+    for (const u of urls) {
+      const a = this.data.articles[u];
+      if (a) map.set(u, a);
+    }
+    return map;
+  }
+
+  async replaceArticleLinksForEvent(eventId: string, links: ArticleLinkDoc[]): Promise<void> {
+    for (const [k, v] of Object.entries(this.data.articleLinks)) {
+      if (v.eventId === eventId) delete this.data.articleLinks[k];
+    }
+    for (const link of links) {
+      this.data.articleLinks[`${link.eventId}:${link.articleUrl}`] = link;
+    }
+    this.persist();
+  }
+
+  async getArticleLinksForEvent(eventId: string): Promise<ArticleLinkDoc[]> {
+    return Object.values(this.data.articleLinks)
+      .filter((l) => l.eventId === eventId)
+      .sort((a, b) => b.score - a.score);
+  }
+
+  async getNewsQueryCache(queryKey: string): Promise<NewsQueryCacheDoc | null> {
+    return this.data.newsQueryCache[queryKey] ?? null;
+  }
+
+  async setNewsQueryCache(doc: NewsQueryCacheDoc): Promise<void> {
+    this.data.newsQueryCache[doc.queryKey] = doc;
+    this.persist();
+  }
+
+  async replaceStoriesForCategory(category: string, stories: StoryDoc[]): Promise<void> {
+    for (const [k, v] of Object.entries(this.data.stories)) {
+      if (v.category === category) delete this.data.stories[k];
+    }
+    for (const s of stories) {
+      this.data.stories[s.id] = s;
+    }
+    this.persist();
+  }
+
+  async listStories(opts?: {
+    category?: string;
+    sort?: "latest" | "active";
+    limit?: number;
+  }): Promise<StoryDoc[]> {
+    let list = Object.values(this.data.stories);
+    if (opts?.category && opts.category !== "All") {
+      list = list.filter((s) => s.category === opts.category);
+    }
+    if (opts?.sort === "active") {
+      list.sort((a, b) => b.activity24h - a.activity24h || b.publishedAt.localeCompare(a.publishedAt));
+    } else {
+      list.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    }
+    if (opts?.limit) list = list.slice(0, opts.limit);
+    return list;
   }
 
   async getProviderCache(key: string): Promise<ProviderCacheDoc | null> {

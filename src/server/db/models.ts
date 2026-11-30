@@ -69,6 +69,40 @@ export interface DeviceDoc {
   onboardedAt: string | null;
 }
 
+export interface AppliedDeltas {
+  topics: Record<string, number>;
+  categories: Record<string, number>;
+}
+
+export interface SwipeDoc {
+  id: string;
+  deviceId: string;
+  eventId: string;
+  type: string;
+  appliedDeltas: AppliedDeltas;
+  sessionId: string;
+  undoneAt: string | null;
+  createdAt: string;
+}
+
+export interface InterestDoc {
+  deviceId: string;
+  key: string; // "topic:slug" | "category:Name"
+  label: string;
+  weight: number;
+  pinned: boolean;
+  hidden: boolean;
+  updatedAt: string;
+}
+
+export interface ImpressionDoc {
+  deviceId: string;
+  eventId: string;
+  sessionId: string;
+  slotType: string;
+  seenAt: string;
+}
+
 export interface SavedDoc {
   deviceId: string;
   eventId: string;
@@ -80,6 +114,49 @@ export interface HiddenDoc {
   targetType: "event" | "topic";
   targetId: string;
   createdAt: string;
+}
+
+export interface SearchTermOverrideDoc {
+  deviceId: string;
+  eventId: string;
+  terms: string[];
+  updatedAt: string;
+}
+
+export interface ArticleDoc {
+  url: string;
+  title: string;
+  domain: string;
+  language: string | null;
+  sourceCountry: string | null;
+  publishedAt: string;
+  fetchedAt: string;
+  titleKey: string;
+}
+
+export interface ArticleLinkDoc {
+  articleUrl: string;
+  eventId: string;
+  score: number;
+  matched: string[];
+}
+
+export interface StoryDoc {
+  id: string;
+  category: Category;
+  leadUrl: string;
+  articleUrls: string[];
+  eventIds: string[];
+  activity24h: number;
+  publishedAt: string;
+  builtAt: string;
+}
+
+export interface NewsQueryCacheDoc {
+  queryKey: string;
+  fetchedAt: string;
+  articleUrls: string[];
+  ok: boolean;
 }
 
 export interface ProviderCacheDoc {

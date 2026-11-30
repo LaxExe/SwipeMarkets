@@ -3,11 +3,21 @@ import { applicationDefault, cert, getApps, initializeApp, type App } from "fire
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import type { DataStore } from "./store";
 import type {
+  ArticleDoc,
+  ArticleLinkDoc,
+  DeviceDoc,
   EventDoc,
+  HiddenDoc,
   HotEventDoc,
+  ImpressionDoc,
+  InterestDoc,
   JobLockDoc,
   MarketDoc,
+  NewsQueryCacheDoc,
   ProviderCacheDoc,
+  SearchTermOverrideDoc,
+  StoryDoc,
+  SwipeDoc,
   SyncRunDoc,
   TagDoc,
 } from "./models";
@@ -255,9 +265,48 @@ export class FirestoreDataStore implements DataStore {
     return new Set(snap.docs.map((d) => (d.data() as TagDoc).slug.toLowerCase()));
   }
 
+  async getOrCreateDevice(deviceId: string): Promise<DeviceDoc> {
+    const ref = this.db.collection("devices").doc(deviceId);
+    const snap = await ref.get();
+    const nowIso = new Date().toISOString();
+    if (snap.exists) {
+      const existing = snap.data() as DeviceDoc;
+      await ref.set({ lastActiveAt: nowIso }, { merge: true });
+      return { ...existing, lastActiveAt: nowIso };
+    }
+    const created: DeviceDoc = {
+      id: deviceId,
+      createdAt: nowIso,
+      lastActiveAt: nowIso,
+      onboardedAt: null,
+    };
+    await ref.set(created);
+    return created;
+  }
+
+  async markDeviceOnboarded(deviceId: string, nowIso: string): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .set({ id: deviceId, onboardedAt: nowIso, lastActiveAt: nowIso }, { merge: true });
+  }
+
   async getSavedEventIds(deviceId: string): Promise<Set<string>> {
     const snap = await this.db.collection("devices").doc(deviceId).collection("saved").get();
     return new Set(snap.docs.map((d) => d.id));
+  }
+
+  async saveEvent(deviceId: string, eventId: string, nowIso: string): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("saved")
+      .doc(eventId)
+      .set({ deviceId, eventId, createdAt: nowIso });
+  }
+
+  async unsaveEvent(deviceId: string, eventId: string): Promise<void> {
+    await this.db.collection("devices").doc(deviceId).collection("saved").doc(eventId).delete();
   }
 
   async getHiddenEventIds(deviceId: string): Promise<Set<string>> {
@@ -278,6 +327,249 @@ export class FirestoreDataStore implements DataStore {
       .where("targetType", "==", "topic")
       .get();
     return new Set(snap.docs.map((d) => (d.data() as { targetId: string }).targetId));
+  }
+
+  async listHidden(deviceId: string): Promise<HiddenDoc[]> {
+    const snap = await this.db.collection("devices").doc(deviceId).collection("hidden").get();
+    return snap.docs.map((d) => d.data() as HiddenDoc);
+  }
+
+  async addHidden(doc: HiddenDoc): Promise<void> {
+    const id = `${doc.targetType}:${doc.targetId}`;
+    await this.db.collection("devices").doc(doc.deviceId).collection("hidden").doc(id).set(doc);
+  }
+
+  async removeHidden(
+    deviceId: string,
+    targetType: "event" | "topic",
+    targetId: string,
+  ): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("hidden")
+      .doc(`${targetType}:${targetId}`)
+      .delete();
+  }
+
+  async listInterests(deviceId: string): Promise<InterestDoc[]> {
+    const snap = await this.db.collection("devices").doc(deviceId).collection("interests").get();
+    return snap.docs.map((d) => d.data() as InterestDoc);
+  }
+
+  async upsertInterests(docs: InterestDoc[]): Promise<void> {
+    for (const group of chunk(docs, BATCH_LIMIT)) {
+      const batch = this.db.batch();
+      for (const doc of group) {
+        const ref = this.db
+          .collection("devices")
+          .doc(doc.deviceId)
+          .collection("interests")
+          .doc(docKeyHash(doc.key));
+        batch.set(ref, doc, { merge: true });
+      }
+      await batch.commit();
+    }
+  }
+
+  async deleteInterest(deviceId: string, key: string): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("interests")
+      .doc(docKeyHash(key))
+      .delete();
+  }
+
+  async createSwipe(swipe: SwipeDoc): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(swipe.deviceId)
+      .collection("swipes")
+      .doc(swipe.id)
+      .set(swipe);
+  }
+
+  async getSwipe(deviceId: string, swipeId: string): Promise<SwipeDoc | null> {
+    const snap = await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("swipes")
+      .doc(swipeId)
+      .get();
+    return snap.exists ? (snap.data() as SwipeDoc) : null;
+  }
+
+  async markSwipeUndone(deviceId: string, swipeId: string, nowIso: string): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("swipes")
+      .doc(swipeId)
+      .set({ undoneAt: nowIso }, { merge: true });
+  }
+
+  async listSessionSwipes(deviceId: string, sessionId: string): Promise<SwipeDoc[]> {
+    const snap = await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("swipes")
+      .where("sessionId", "==", sessionId)
+      .get();
+    return snap.docs.map((d) => d.data() as SwipeDoc).filter((s) => !s.undoneAt);
+  }
+
+  async recordImpressions(impressions: ImpressionDoc[]): Promise<void> {
+    for (const group of chunk(impressions, BATCH_LIMIT)) {
+      const batch = this.db.batch();
+      for (const imp of group) {
+        const ref = this.db
+          .collection("devices")
+          .doc(imp.deviceId)
+          .collection("impressions")
+          .doc(docKeyHash(`${imp.eventId}:${imp.sessionId}`));
+        batch.set(ref, imp, { merge: true });
+      }
+      await batch.commit();
+    }
+  }
+
+  async listRecentImpressions(deviceId: string, sinceIso: string): Promise<ImpressionDoc[]> {
+    const snap = await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("impressions")
+      .where("seenAt", ">=", sinceIso)
+      .get();
+    return snap.docs.map((d) => d.data() as ImpressionDoc);
+  }
+
+  async resetRecommendations(deviceId: string): Promise<void> {
+    const devRef = this.db.collection("devices").doc(deviceId);
+    for (const sub of ["interests", "hidden", "impressions", "swipes"]) {
+      const snap = await devRef.collection(sub).get();
+      for (const group of chunk(snap.docs, BATCH_LIMIT)) {
+        const batch = this.db.batch();
+        for (const doc of group) batch.delete(doc.ref);
+        await batch.commit();
+      }
+    }
+  }
+
+  async getSearchTermOverride(
+    deviceId: string,
+    eventId: string,
+  ): Promise<SearchTermOverrideDoc | null> {
+    const snap = await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("searchTermOverrides")
+      .doc(eventId)
+      .get();
+    return snap.exists ? (snap.data() as SearchTermOverrideDoc) : null;
+  }
+
+  async setSearchTermOverride(doc: SearchTermOverrideDoc): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(doc.deviceId)
+      .collection("searchTermOverrides")
+      .doc(doc.eventId)
+      .set(doc);
+  }
+
+  async upsertArticles(articles: ArticleDoc[]): Promise<void> {
+    for (const group of chunk(articles, BATCH_LIMIT)) {
+      const batch = this.db.batch();
+      for (const a of group) {
+        batch.set(this.db.collection("articles").doc(docKeyHash(a.url)), a, { merge: true });
+      }
+      await batch.commit();
+    }
+  }
+
+  async getArticlesByUrls(urls: string[]): Promise<Map<string, ArticleDoc>> {
+    const map = new Map<string, ArticleDoc>();
+    if (urls.length === 0) return map;
+    for (const group of chunk(urls, 100)) {
+      const refs = group.map((u) => this.db.collection("articles").doc(docKeyHash(u)));
+      const snaps = await this.db.getAll(...refs);
+      for (const s of snaps) {
+        if (s.exists) {
+          const doc = s.data() as ArticleDoc;
+          map.set(doc.url, doc);
+        }
+      }
+    }
+    return map;
+  }
+
+  async replaceArticleLinksForEvent(eventId: string, links: ArticleLinkDoc[]): Promise<void> {
+    const existing = await this.db
+      .collection("articleLinks")
+      .where("eventId", "==", eventId)
+      .get();
+    const batch = this.db.batch();
+    for (const d of existing.docs) batch.delete(d.ref);
+    for (const l of links) {
+      batch.set(
+        this.db.collection("articleLinks").doc(docKeyHash(`${eventId}:${l.articleUrl}`)),
+        l,
+      );
+    }
+    await batch.commit();
+  }
+
+  async getArticleLinksForEvent(eventId: string): Promise<ArticleLinkDoc[]> {
+    const snap = await this.db
+      .collection("articleLinks")
+      .where("eventId", "==", eventId)
+      .get();
+    return snap.docs
+      .map((d) => d.data() as ArticleLinkDoc)
+      .sort((a, b) => b.score - a.score);
+  }
+
+  async getNewsQueryCache(queryKey: string): Promise<NewsQueryCacheDoc | null> {
+    const snap = await this.db.collection("newsQueryCache").doc(docKeyHash(queryKey)).get();
+    return snap.exists ? (snap.data() as NewsQueryCacheDoc) : null;
+  }
+
+  async setNewsQueryCache(doc: NewsQueryCacheDoc): Promise<void> {
+    await this.db.collection("newsQueryCache").doc(docKeyHash(doc.queryKey)).set(doc);
+  }
+
+  async replaceStoriesForCategory(category: string, stories: StoryDoc[]): Promise<void> {
+    const existing = await this.db
+      .collection("stories")
+      .where("category", "==", category)
+      .get();
+    const batch = this.db.batch();
+    for (const d of existing.docs) batch.delete(d.ref);
+    for (const s of stories) {
+      batch.set(this.db.collection("stories").doc(s.id), s);
+    }
+    await batch.commit();
+  }
+
+  async listStories(opts?: {
+    category?: string;
+    sort?: "latest" | "active";
+    limit?: number;
+  }): Promise<StoryDoc[]> {
+    let q: FirebaseFirestore.Query = this.db.collection("stories");
+    if (opts?.category && opts.category !== "All") {
+      q = q.where("category", "==", opts.category);
+    }
+    const snap = await q.get();
+    let list = snap.docs.map((d) => d.data() as StoryDoc);
+    if (opts?.sort === "active") {
+      list.sort((a, b) => b.activity24h - a.activity24h || b.publishedAt.localeCompare(a.publishedAt));
+    } else {
+      list.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    }
+    if (opts?.limit) list = list.slice(0, opts.limit);
+    return list;
   }
 
   async getProviderCache(key: string): Promise<ProviderCacheDoc | null> {
