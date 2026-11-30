@@ -1,6 +1,7 @@
 import type {
   ArticleDoc,
   ArticleLinkDoc,
+  CustomFeedDoc,
   DeviceDoc,
   EventDoc,
   HiddenDoc,
@@ -80,6 +81,13 @@ export interface DataStore {
   recordImpressions(impressions: ImpressionDoc[]): Promise<void>;
   listRecentImpressions(deviceId: string, sinceIso: string): Promise<ImpressionDoc[]>;
   resetRecommendations(deviceId: string): Promise<void>;
+  deleteAllDeviceData(deviceId: string): Promise<void>;
+
+  // Custom Feeds
+  listCustomFeeds(deviceId: string): Promise<CustomFeedDoc[]>;
+  getCustomFeed(deviceId: string, feedId: string): Promise<CustomFeedDoc | null>;
+  upsertCustomFeed(feed: CustomFeedDoc): Promise<void>;
+  deleteCustomFeed(deviceId: string, feedId: string): Promise<void>;
 
   // News & Headlines
   getSearchTermOverride(deviceId: string, eventId: string): Promise<SearchTermOverrideDoc | null>;

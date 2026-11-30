@@ -11,7 +11,9 @@ import { useSession } from "@/stores/session";
 import { CardSkeleton } from "@/components/ui/CardSkeleton";
 import { MarketCard } from "./MarketCard";
 import { QuickMenuSheet } from "./QuickMenuSheet";
+import { FeedSwitcherSheet } from "./FeedSwitcherSheet";
 import { DetailSheet } from "@/features/detail/DetailSheet";
+import { FeedEditorSheet } from "@/features/profile/FeedEditorSheet";
 
 export function ReelsView({
   tab = "foryou",
@@ -39,6 +41,8 @@ export function ReelsView({
   >({});
   const [detailEventId, setDetailEventId] = useState<string | null>(null);
   const [menuCard, setMenuCard] = useState<CardView | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [showHint, setShowHint] = useState(false);
 
   const pendingImpressionsRef = useRef<Set<string>>(new Set());
@@ -390,12 +394,16 @@ export function ReelsView({
         className="flex h-[52px] shrink-0 items-center justify-between px-5"
         style={{ backgroundColor: "var(--bg)" }}
       >
-        <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setSwitcherOpen(true)}
+          className="flex min-h-[44px] items-center gap-1"
+        >
           <h1 className="text-[18px] font-semibold tracking-[-0.01em]" style={{ color: "var(--text)" }}>
             {title}
           </h1>
           <ChevronDown size={16} strokeWidth={1.75} style={{ color: "var(--text-2)" }} aria-hidden="true" />
-        </div>
+        </button>
         <Link
           href="/explore"
           aria-label={copy.tabExplore}
@@ -537,6 +545,15 @@ export function ReelsView({
           if (menuCard) void handleShare(menuCard.slug, menuCard.question);
         }}
       />
+
+      {/* Feed switcher & editor */}
+      <FeedSwitcherSheet
+        open={switcherOpen}
+        activeFeedId={feedId}
+        onClose={() => setSwitcherOpen(false)}
+        onNewFeed={() => setEditorOpen(true)}
+      />
+      <FeedEditorSheet open={editorOpen} onClose={() => setEditorOpen(false)} />
 
       {/* Detail sheet */}
       <DetailSheet

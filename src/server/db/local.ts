@@ -4,6 +4,7 @@ import type { DataStore } from "./store";
 import type {
   ArticleDoc,
   ArticleLinkDoc,
+  CustomFeedDoc,
   DeviceDoc,
   EventDoc,
   HiddenDoc,
@@ -29,6 +30,7 @@ interface LocalDbSnapshot {
   devices: Record<string, DeviceDoc>;
   saved: Record<string, SavedDoc>;
   hidden: Record<string, HiddenDoc>;
+  customFeeds: Record<string, CustomFeedDoc>;
   interests: Record<string, InterestDoc>;
   swipes: Record<string, SwipeDoc>;
   impressions: Record<string, ImpressionDoc>;
@@ -51,6 +53,7 @@ function emptySnapshot(): LocalDbSnapshot {
     devices: {},
     saved: {},
     hidden: {},
+    customFeeds: {},
     interests: {},
     swipes: {},
     impressions: {},
@@ -386,6 +389,42 @@ export class LocalDataStore implements DataStore {
     for (const [k, v] of Object.entries(this.data.swipes)) {
       if (v.deviceId === deviceId) delete this.data.swipes[k];
     }
+    this.persist();
+  }
+
+  async deleteAllDeviceData(deviceId: string): Promise<void> {
+    await this.resetRecommendations(deviceId);
+    for (const [k, v] of Object.entries(this.data.saved)) {
+      if (v.deviceId === deviceId) delete this.data.saved[k];
+    }
+    for (const [k, v] of Object.entries(this.data.customFeeds)) {
+      if (v.deviceId === deviceId) delete this.data.customFeeds[k];
+    }
+    for (const [k, v] of Object.entries(this.data.searchTermOverrides)) {
+      if (v.deviceId === deviceId) delete this.data.searchTermOverrides[k];
+    }
+    delete this.data.devices[deviceId];
+    this.persist();
+  }
+
+  async listCustomFeeds(deviceId: string): Promise<CustomFeedDoc[]> {
+    return Object.values(this.data.customFeeds)
+      .filter((f) => f.deviceId === deviceId)
+      .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async getCustomFeed(deviceId: string, feedId: string): Promise<CustomFeedDoc | null> {
+    const f = this.data.customFeeds[`${deviceId}:${feedId}`];
+    return f ?? null;
+  }
+
+  async upsertCustomFeed(feed: CustomFeedDoc): Promise<void> {
+    this.data.customFeeds[`${feed.deviceId}:${feed.id}`] = feed;
+    this.persist();
+  }
+
+  async deleteCustomFeed(deviceId: string, feedId: string): Promise<void> {
+    delete this.data.customFeeds[`${deviceId}:${feedId}`];
     this.persist();
   }
 

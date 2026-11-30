@@ -9,6 +9,7 @@ import { buildCardView } from "@/server/providers/polymarket/cardBuilder";
 import { buildEffectiveWeightMap } from "@/server/ranking/weights";
 import { scoreCandidates } from "@/server/ranking/score";
 import { buildFeedPageMix } from "@/server/ranking/mix";
+import { matchCustomFeed } from "@/server/search/customFeeds";
 import { runSyncEvents } from "@/worker/jobs/syncEvents";
 
 const QuerySchema = z.object({
@@ -177,6 +178,32 @@ export async function GET(request: Request) {
     });
 
     hasMore = scored.length > mixed.length;
+  } else if (parsed.data.tab === "custom" && parsed.data.feedId) {
+    const customFeed = await db.getCustomFeed(deviceId, parsed.data.feedId);
+    if (customFeed) {
+      const marketsMap = await db.getMarketsByEventIds(openEvents.map((e) => e.id));
+      const matched = matchCustomFeed({
+        openEvents,
+        marketsMap,
+        include: customFeed.include,
+        exclude: customFeed.exclude,
+        nowMs,
+      });
+      const start = page * PAGE_SIZE;
+      const slice = matched.slice(start, start + PAGE_SIZE);
+      hasMore = start + PAGE_SIZE < matched.length;
+      cards = slice.map((m) => {
+        returnedIds.push(m.event.id);
+        return buildCardView({
+          event: m.event,
+          markets: m.markets,
+          saved: savedIds.has(m.event.id),
+          reason: { kind: "custom", term: m.matchedTerm },
+          matchedTerm: m.matchedTerm,
+          sample,
+        });
+      });
+    }
   } else {
     // Non-For-You tabs: simple deterministic pagination
     if (page === 0 && parsed.data.startAt) {

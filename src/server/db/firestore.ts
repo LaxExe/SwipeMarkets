@@ -5,6 +5,7 @@ import type { DataStore } from "./store";
 import type {
   ArticleDoc,
   ArticleLinkDoc,
+  CustomFeedDoc,
   DeviceDoc,
   EventDoc,
   HiddenDoc,
@@ -454,6 +455,66 @@ export class FirestoreDataStore implements DataStore {
         await batch.commit();
       }
     }
+  }
+
+  async deleteAllDeviceData(deviceId: string): Promise<void> {
+    const devRef = this.db.collection("devices").doc(deviceId);
+    for (const sub of [
+      "interests",
+      "hidden",
+      "impressions",
+      "swipes",
+      "saved",
+      "customFeeds",
+      "searchTermOverrides",
+    ]) {
+      const snap = await devRef.collection(sub).get();
+      for (const group of chunk(snap.docs, BATCH_LIMIT)) {
+        const batch = this.db.batch();
+        for (const doc of group) batch.delete(doc.ref);
+        await batch.commit();
+      }
+    }
+    await devRef.delete();
+  }
+
+  async listCustomFeeds(deviceId: string): Promise<CustomFeedDoc[]> {
+    const snap = await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("customFeeds")
+      .get();
+    return snap.docs
+      .map((d) => d.data() as CustomFeedDoc)
+      .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async getCustomFeed(deviceId: string, feedId: string): Promise<CustomFeedDoc | null> {
+    const snap = await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("customFeeds")
+      .doc(feedId)
+      .get();
+    return snap.exists ? (snap.data() as CustomFeedDoc) : null;
+  }
+
+  async upsertCustomFeed(feed: CustomFeedDoc): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(feed.deviceId)
+      .collection("customFeeds")
+      .doc(feed.id)
+      .set(feed, { merge: true });
+  }
+
+  async deleteCustomFeed(deviceId: string, feedId: string): Promise<void> {
+    await this.db
+      .collection("devices")
+      .doc(deviceId)
+      .collection("customFeeds")
+      .doc(feedId)
+      .delete();
   }
 
   async getSearchTermOverride(

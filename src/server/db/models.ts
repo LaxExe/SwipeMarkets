@@ -116,6 +116,17 @@ export interface HiddenDoc {
   createdAt: string;
 }
 
+export interface CustomFeedDoc {
+  id: string;
+  deviceId: string;
+  name: string;
+  include: string[];
+  exclude: string[];
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SearchTermOverrideDoc {
   deviceId: string;
   eventId: string;
