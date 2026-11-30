@@ -4,17 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Search } from "lucide-react";
+import { ChevronDown, ChevronUp, RefreshCw, Search } from "lucide-react";
 import { PREFETCH_WHEN_REMAINING, PRICE_POLL_SECONDS, UNDO_SECONDS } from "@/shared/constants";
 import type { CardView, FeedPage, SignalResponse } from "@/shared/types";
 import { copy } from "@/shared/copy";
 import { useSession } from "@/stores/session";
 import { CardSkeleton } from "@/components/ui/CardSkeleton";
-import { BottomSheet } from "@/components/ui/BottomSheet";
 import { MarketCard } from "./MarketCard";
 import { QuickMenuSheet } from "./QuickMenuSheet";
 import { FeedSwitcherSheet } from "./FeedSwitcherSheet";
-import { CompanionNewsPanel } from "./CompanionNewsPanel";
 import { FeedEditorSheet } from "@/features/profile/FeedEditorSheet";
 
 export function ReelsView({
@@ -42,32 +40,13 @@ export function ReelsView({
   const [priceOverrides, setPriceOverrides] = useState<
     Record<string, { outcomes: CardView["outcomes"]; pricesAsOf: string }>
   >({});
-  const [mobileReaderOpen, setMobileReaderOpen] = useState(false);
   const [menuCard, setMenuCard] = useState<CardView | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
-  const [showHint, setShowHint] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [slideSignal, setSlideSignal] = useState<{ seq: number; delta: number } | null>(null);
 
   const pendingImpressionsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    try {
-      if (!window.localStorage.getItem("sm.hint.v1")) {
-        setShowHint(true);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const dismissHint = useCallback(() => {
-    setShowHint(false);
-    try {
-      window.localStorage.setItem("sm.hint.v1", "1");
-    } catch {
-      // ignore
-    }
-  }, []);
 
   const feedQuery = useInfiniteQuery<FeedPage>({
     queryKey: ["feed", tab, feedId ?? "", widened ? "1" : "0", startAt ?? ""],
@@ -117,7 +96,7 @@ export function ReelsView({
     }
   }, [cards.length, currentIndex, feedQuery]);
 
-  // Prefetch next card's headlines in background so switching cards feels instant
+  // Prefetch next card's headlines in background
   useEffect(() => {
     const nextCard = cards[currentIndex + 1];
     if (!nextCard) return;
@@ -140,11 +119,10 @@ export function ReelsView({
     const idx = Math.round(el.scrollTop / el.clientHeight);
     if (idx !== currentIndex && idx >= 0 && idx < cards.length) {
       setCurrentIndex(idx);
-      dismissHint();
     }
   };
 
-  // Impressions batching every 5s (§14.6)
+  // Impressions batching every 5s
   useEffect(() => {
     if (!currentCard) return;
     const timer = setTimeout(() => {
@@ -215,6 +193,19 @@ export function ReelsView({
     setCurrentIndex(clamped);
   }, []);
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      setRemovedIds(new Set());
+      await queryClient.invalidateQueries({ queryKey: ["feed", tab, feedId ?? ""] });
+      await feedQuery.refetch();
+      scrollToIndex(0);
+      showToast({ message: "Feed refreshed", durationMs: 1800 });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [feedId, feedQuery, queryClient, scrollToIndex, showToast, tab]);
+
   const postSignal = useCallback(
     async (payload: {
       eventId: string;
@@ -256,20 +247,20 @@ export function ReelsView({
     [queryClient, showToast],
   );
 
-  const handleSwipeRight = useCallback(
+  const handleLike = useCallback(
     async (card: CardView) => {
-      dismissHint();
       const topicLabel = card.topics[0]?.label ?? card.category;
       showToast({ message: copy.moreLike(topicLabel), durationMs: 2000 });
-      scrollToIndex(currentIndex + 1);
+      if (currentIndex < cards.length - 1) {
+        scrollToIndex(currentIndex + 1);
+      }
       await postSignal({ eventId: card.eventId, type: "swipe_right" });
     },
-    [currentIndex, dismissHint, postSignal, scrollToIndex, showToast],
+    [cards.length, currentIndex, postSignal, scrollToIndex, showToast],
   );
 
-  const handleSwipeLeft = useCallback(
+  const handleDislike = useCallback(
     async (card: CardView) => {
-      dismissHint();
       setRemovedIds((prev) => new Set(prev).add(card.eventId));
       const res = await postSignal({ eventId: card.eventId, type: "swipe_left" });
 
@@ -306,7 +297,7 @@ export function ReelsView({
         },
       });
     },
-    [dismissHint, handleHideTopic, postSignal, showToast],
+    [handleHideTopic, postSignal, showToast],
   );
 
   const handleToggleSave = useCallback(
@@ -340,10 +331,10 @@ export function ReelsView({
     [showToast],
   );
 
-  // Keyboard shortcuts (§6.1, R10)
+  // Keyboard shortcuts: Up/Down = prev/next market, Left/Right = prev/next slide, L = Like, D = Dislike, S = Save, R = Refresh
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (mobileReaderOpen || menuCard || switcherOpen || editorOpen) return;
+      if (menuCard || switcherOpen || editorOpen) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
       if (!currentCard) return;
@@ -362,21 +353,32 @@ export function ReelsView({
           scrollToIndex(Math.max(0, currentIndex - 1));
           break;
         case "ArrowRight":
+          e.preventDefault();
+          setSlideSignal((s) => ({ seq: (s?.seq ?? 0) + 1, delta: 1 }));
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          setSlideSignal((s) => ({ seq: (s?.seq ?? 0) + 1, delta: -1 }));
+          break;
         case "l":
         case "L":
           e.preventDefault();
-          void handleSwipeRight(currentCard);
+          void handleLike(currentCard);
           break;
-        case "ArrowLeft":
-        case "h":
-        case "H":
+        case "d":
+        case "D":
           e.preventDefault();
-          void handleSwipeLeft(currentCard);
+          void handleDislike(currentCard);
           break;
         case "s":
         case "S":
           e.preventDefault();
           void handleToggleSave(currentCard);
+          break;
+        case "r":
+        case "R":
+          e.preventDefault();
+          void handleRefresh();
           break;
         case "m":
         case "M":
@@ -392,18 +394,18 @@ export function ReelsView({
     currentCard,
     currentIndex,
     editorOpen,
-    handleSwipeLeft,
-    handleSwipeRight,
+    handleDislike,
+    handleLike,
+    handleRefresh,
     handleToggleSave,
     menuCard,
-    mobileReaderOpen,
     scrollToIndex,
     switcherOpen,
   ]);
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-56px)] w-full max-w-[1040px] flex-col lg:h-[100dvh] lg:px-8 lg:py-5">
-      {/* Top bar */}
+    <div className="mx-auto flex h-[calc(100dvh-56px)] w-full max-w-[480px] flex-col lg:h-[100dvh] lg:py-5">
+      {/* Top bar with Feed Switcher + Refresh + Step controls */}
       <header className="flex h-[52px] shrink-0 items-center justify-between px-5 lg:mb-3 lg:h-10 lg:px-0">
         <button
           type="button"
@@ -416,11 +418,36 @@ export function ReelsView({
           >
             {title}
           </h1>
-          <ChevronDown size={16} strokeWidth={1.75} style={{ color: "var(--text-2)" }} aria-hidden="true" />
+          <ChevronDown
+            size={16}
+            strokeWidth={1.75}
+            style={{ color: "var(--text-2)" }}
+            aria-hidden="true"
+          />
         </button>
 
-        <div className="flex items-center gap-2">
-          {/* Desktop step controls in top bar */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="Refresh feed"
+            title="Refresh feed (R)"
+            disabled={refreshing || feedQuery.isFetching}
+            onClick={() => void handleRefresh()}
+            className="flex h-9 w-9 items-center justify-center rounded-full border transition-colors active:scale-95"
+            style={{
+              backgroundColor: "var(--card)",
+              borderColor: "var(--line)",
+              color: "var(--text)",
+            }}
+          >
+            <RefreshCw
+              size={16}
+              strokeWidth={1.75}
+              className={refreshing || feedQuery.isFetching ? "animate-spin" : ""}
+              aria-hidden="true"
+            />
+          </button>
+
           <div className="hidden items-center gap-1.5 lg:flex">
             <button
               type="button"
@@ -455,62 +482,72 @@ export function ReelsView({
           <Link
             href="/explore"
             aria-label={copy.tabExplore}
-            className="flex h-10 w-10 items-center justify-end lg:hidden"
+            className="flex h-9 w-9 items-center justify-center lg:hidden"
             style={{ color: "var(--text)" }}
           >
-            <Search size={20} strokeWidth={1.5} aria-hidden="true" />
+            <Search size={19} strokeWidth={1.6} aria-hidden="true" />
           </Link>
         </div>
       </header>
 
-      {/* Split Stage: Reels Card (left) + Synced Companion News & Reader Panel (right on desktop) */}
-      <div className="relative flex min-h-0 flex-1 gap-6">
-        {/* Reels Column */}
-        <div className="relative flex min-h-0 w-full flex-col lg:w-[440px] lg:shrink-0">
-          {feedQuery.isLoading ? (
-            <CardSkeleton />
-          ) : feedQuery.isError && cards.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-4 px-5 text-center">
-              <p className="text-[15px]" style={{ color: "var(--text-2)" }}>
-                {copy.cantLoad}
-              </p>
-              <button
-                type="button"
-                onClick={() => void feedQuery.refetch()}
-                className="h-12 rounded-[10px] px-6 text-[15px] font-semibold"
-                style={{ backgroundColor: "var(--text)", color: "var(--bg)" }}
-              >
-                {copy.retry}
-              </button>
-            </div>
-          ) : (
-            <div
-              ref={containerRef}
-              role="feed"
-              aria-label={title}
-              onScroll={handleScroll}
-              className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain"
+      {/* Main vertical snap Reels stage */}
+      <div className="relative min-h-0 flex-1">
+        {feedQuery.isLoading ? (
+          <CardSkeleton />
+        ) : feedQuery.isError && cards.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-4 px-5 text-center">
+            <p className="text-[15px]" style={{ color: "var(--text-2)" }}>
+              {copy.cantLoad}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              className="h-12 rounded-[10px] px-6 text-[15px] font-semibold"
+              style={{ backgroundColor: "var(--text)", color: "var(--bg)" }}
             >
-              {cards.map((card, i) => (
-                <MarketCard
-                  key={card.eventId}
-                  card={card}
-                  index={i}
-                  total={cards.length}
-                  onSwipeRight={(c) => void handleSwipeRight(c)}
-                  onSwipeLeft={(c) => void handleSwipeLeft(c)}
-                  onToggleSave={(c) => void handleToggleSave(c)}
-                  onShare={(c) => void handleShare(c.slug, c.question)}
-                  onOpenDetails={() => setMobileReaderOpen(true)}
-                  onOpenMenu={(c) => setMenuCard(c)}
-                />
-              ))}
+              {copy.retry}
+            </button>
+          </div>
+        ) : (
+          <div
+            ref={containerRef}
+            role="feed"
+            aria-label={title}
+            onScroll={handleScroll}
+            className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain"
+          >
+            {cards.map((card, i) => (
+              <MarketCard
+                key={card.eventId}
+                card={card}
+                index={i}
+                total={cards.length}
+                isActive={i === currentIndex}
+                externalSlideSignal={i === currentIndex ? slideSignal : null}
+                onLike={(c) => void handleLike(c)}
+                onDislike={(c) => void handleDislike(c)}
+                onToggleSave={(c) => void handleToggleSave(c)}
+                onShare={(c) => void handleShare(c.slug, c.question)}
+                onOpenMenu={(c) => setMenuCard(c)}
+                onOpenArticle={(evId) => void postSignal({ eventId: evId, type: "open_article" })}
+                onSelectEvent={(evId) => router.push(`/?startAt=${encodeURIComponent(evId)}`)}
+              />
+            ))}
 
-              {!feedQuery.hasNextPage && (
-                <div className="flex h-full snap-start flex-col items-center justify-center gap-4 px-5 text-center">
-                  <p className="text-[15px]" style={{ color: "var(--text-2)" }}>
-                    {copy.caughtUp}
-                  </p>
+            {!feedQuery.hasNextPage && (
+              <div className="flex h-full snap-start flex-col items-center justify-center gap-4 px-5 text-center">
+                <p className="text-[15px]" style={{ color: "var(--text-2)" }}>
+                  {copy.caughtUp}
+                </p>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleRefresh()}
+                    className="h-11 rounded-[10px] px-5 text-[14px] font-semibold"
+                    style={{ backgroundColor: "var(--text)", color: "var(--bg)" }}
+                  >
+                    Refresh
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -518,7 +555,7 @@ export function ReelsView({
                       setRemovedIds(new Set());
                       setCurrentIndex(0);
                     }}
-                    className="h-12 rounded-[10px] border px-5 text-[15px] font-medium"
+                    className="h-11 rounded-[10px] border px-5 text-[14px] font-medium"
                     style={{
                       backgroundColor: "var(--card)",
                       borderColor: "var(--line)",
@@ -528,54 +565,10 @@ export function ReelsView({
                     {copy.showMoreTopics}
                   </button>
                 </div>
-              )}
-            </div>
-          )}
-
-          {showHint && cards.length > 0 && (
-            <button
-              type="button"
-              onClick={dismissHint}
-              className="absolute right-4 bottom-20 left-4 z-20 rounded-[10px] border px-3 py-2 text-center text-[12px]"
-              style={{
-                backgroundColor: "var(--card-2)",
-                borderColor: "var(--line)",
-                color: "var(--text-2)",
-              }}
-            >
-              ↑↓ Scroll · → More like this · ← Less like this
-            </button>
-          )}
-        </div>
-
-        {/* Desktop Synced Companion News & Reader Panel (>= 1024px) */}
-        <div className="hidden min-h-0 flex-1 lg:block">
-          <CompanionNewsPanel
-            card={currentCard}
-            onOpenArticle={(evId) => void postSignal({ eventId: evId, type: "open_article" })}
-            onSelectEvent={(evId) => router.push(`/?startAt=${encodeURIComponent(evId)}`)}
-          />
-        </div>
-      </div>
-
-      {/* Mobile Companion News & Reader Bottom Sheet (< 1024px) */}
-      <div className="lg:hidden">
-        <BottomSheet
-          open={mobileReaderOpen}
-          onClose={() => setMobileReaderOpen(false)}
-          initialSnap="full"
-        >
-          <div className="-mx-5 -mt-2 h-[82dvh]">
-            <CompanionNewsPanel
-              card={currentCard}
-              onOpenArticle={(evId) => void postSignal({ eventId: evId, type: "open_article" })}
-              onSelectEvent={(evId) => {
-                setMobileReaderOpen(false);
-                router.push(`/?startAt=${encodeURIComponent(evId)}`);
-              }}
-            />
+              </div>
+            )}
           </div>
-        </BottomSheet>
+        )}
       </div>
 
       {/* Quick menu sheet */}
@@ -584,7 +577,7 @@ export function ReelsView({
         open={Boolean(menuCard)}
         onClose={() => setMenuCard(null)}
         onNotInterested={() => {
-          if (menuCard) void handleSwipeLeft(menuCard);
+          if (menuCard) void handleDislike(menuCard);
         }}
         onHideTopic={(slug, label) => void handleHideTopic(slug, label)}
         onFollowTopics={() => {
