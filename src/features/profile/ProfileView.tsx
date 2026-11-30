@@ -83,7 +83,7 @@ export function ProfileView() {
   };
 
   return (
-    <section className="px-5 pt-2 pb-6">
+    <section className="mx-auto w-full max-w-[720px] px-5 pt-2 pb-8 lg:pt-4">
       {/* Top bar */}
       <header className="flex h-[52px] items-center justify-between">
         <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.015em]">

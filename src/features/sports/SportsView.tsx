@@ -53,7 +53,7 @@ export function SportsView() {
   const games = gamesQuery.data?.games ?? [];
 
   return (
-    <div className="flex flex-col pb-6">
+    <div className="mx-auto flex w-full max-w-[760px] flex-col pb-8 lg:pt-4">
       {/* Top bar */}
       <header className="flex h-[52px] items-center justify-between px-5">
         <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.015em]">

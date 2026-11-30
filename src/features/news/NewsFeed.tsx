@@ -82,7 +82,7 @@ export function NewsFeed({ initialTopic = "" }: { initialTopic?: string }) {
   const twelveHoursAgo = Date.now() - 12 * 60 * 60 * 1000;
 
   return (
-    <div className="flex flex-col">
+    <div className="mx-auto flex w-full max-w-[760px] flex-col lg:pt-4">
       {/* Top bar */}
       <header
         className="flex h-[52px] items-center justify-between px-5"

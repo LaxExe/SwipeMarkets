@@ -129,7 +129,7 @@ export function ExploreView({ initialQuery = "" }: { initialQuery?: string }) {
   };
 
   return (
-    <div className="px-5 pt-3 pb-6">
+    <div className="mx-auto w-full max-w-[920px] px-5 pt-4 pb-8 lg:px-8 lg:pt-6">
       {/* Search field (40px, pill/10px radius, --card) */}
       <div className="relative flex items-center">
         <Search
@@ -299,7 +299,7 @@ export function ExploreView({ initialQuery = "" }: { initialQuery?: string }) {
           {copy.noMatches}
         </p>
       ) : (
-        <div className="columns-2 gap-2 space-y-2">
+        <div className="columns-2 gap-3 space-y-3 md:columns-3">
           {gridCards.map((card) => (
             <button
               key={card.eventId}

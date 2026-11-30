@@ -2,22 +2,31 @@
 
 :root {
   --bg: #0b0b0c;
-  --bg-desktop: #050505;
-  --card: #161618;
-  --card-2: #202023;
+  --bg-desktop: #060607;
+  --card: #131316;
+  --card-2: #1c1c20;
   --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
   --text: #ededef;
-  --text-2: #a0a0a6;
-  --text-3: #6c6c72;
+  --text-2: #9b9ba3;
+  --text-3: #686870;
   --up: #3fb37f;
   --down: #e5484d;
   --warn: #f0a43a;
-  --scrim: rgba(0, 0, 0, 0.6);
+  --scrim: rgba(0, 0, 0, 0.68);
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 html,
@@ -29,10 +38,11 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
+  overflow-x: hidden;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   html,
   body {
     background-color: var(--bg);
