@@ -9,7 +9,7 @@ import {
   serializeHeadline,
   titleMatchesTerm,
 } from "@/server/matching/headlines";
-import { getNewsProvider } from "@/server/providers/news";
+import { getNewsProvider, getTransientArticleImage } from "@/server/providers/news";
 
 const REPUTABLE_DOMAINS = new Set([
   "reuters.com",
@@ -173,11 +173,20 @@ export async function GET(
     );
   }
 
+  const attachImage = (h: Headline) => {
+    const imageUrl = getTransientArticleImage(h.url);
+    return imageUrl ? { ...h, imageUrl } : h;
+  };
+
+  const finalTop = (topHeadlines.length > 0 ? topHeadlines : recentHeadlines).map(attachImage);
+  const topUrls = new Set(finalTop.map((h) => h.url));
+  const finalRecent = recentHeadlines.filter((h) => !topUrls.has(h.url)).map(attachImage);
+
   return NextResponse.json(
     {
-      headlines: recentHeadlines,
-      recent: recentHeadlines,
-      top: topHeadlines.length > 0 ? topHeadlines : recentHeadlines,
+      headlines: [...finalTop, ...finalRecent],
+      top: finalTop,
+      recent: finalRecent.length > 0 ? finalRecent : recentHeadlines.map(attachImage),
       terms,
       stale: recentRes.stale && topRes.stale,
     },

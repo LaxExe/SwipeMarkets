@@ -1,26 +1,29 @@
 import type { Headline, NewsProvider, NewsQuery } from "@/shared/types";
+import { BingNewsRssProvider } from "./bingNewsRss";
 import { GdeltProvider } from "./gdelt";
 import { GoogleNewsRssProvider } from "./googleNewsRss";
 
+export { getTransientArticleImage } from "./bingNewsRss";
+
 export class CompositeNewsProvider implements NewsProvider {
-  private readonly primary: NewsProvider;
-  private readonly fallback: NewsProvider;
+  private readonly providers: NewsProvider[];
 
   constructor() {
     if (process.env.NEWS_PROVIDER === "gdelt") {
-      this.primary = new GdeltProvider();
-      this.fallback = new GoogleNewsRssProvider();
+      this.providers = [new GdeltProvider(), new BingNewsRssProvider(), new GoogleNewsRssProvider()];
     } else {
-      this.primary = new GoogleNewsRssProvider();
-      this.fallback = new GdeltProvider();
+      this.providers = [new BingNewsRssProvider(), new GoogleNewsRssProvider(), new GdeltProvider()];
     }
   }
 
   async search(q: NewsQuery): Promise<{ articles: Headline[]; stale: boolean }> {
-    const first = await this.primary.search(q);
-    if (first.articles.length > 0) return first;
-    const second = await this.fallback.search(q);
-    return second.articles.length > 0 ? second : first;
+    let last: { articles: Headline[]; stale: boolean } = { articles: [], stale: true };
+    for (const p of this.providers) {
+      const res = await p.search(q);
+      last = res;
+      if (res.articles.length > 0) return res;
+    }
+    return last;
   }
 }
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Compass, Flame, Home, Newspaper, Trophy, UserCircle } from "lucide-react";
+import { Compass, Flame, Home, Newspaper, UserCircle } from "lucide-react";
 import { copy } from "@/shared/copy";
 import { SampleDataBadge } from "@/components/SampleDataBadge";
 import { ThemeToggleButton } from "@/components/ThemeToggle";
@@ -12,7 +12,6 @@ const DESKTOP_TABS = [
   { href: "/trending", label: "Top & Trending", icon: Flame },
   { href: "/explore", label: copy.tabExplore, icon: Compass },
   { href: "/news", label: copy.tabNews, icon: Newspaper },
-  { href: "/sports", label: copy.tabSports, icon: Trophy },
   { href: "/profile", label: copy.tabProfile, icon: UserCircle },
 ] as const;
 
@@ -20,7 +19,6 @@ const MOBILE_TABS = [
   { href: "/", label: copy.tabForYou, icon: Home },
   { href: "/explore", label: copy.tabExplore, icon: Compass },
   { href: "/news", label: copy.tabNews, icon: Newspaper },
-  { href: "/sports", label: copy.tabSports, icon: Trophy },
   { href: "/profile", label: copy.tabProfile, icon: UserCircle },
 ] as const;
 

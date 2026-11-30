@@ -225,25 +225,48 @@ export function NewsFeed({ initialTopic = "" }: { initialTopic?: string }) {
             </p>
           </div>
         ) : (
-          stories.map((story) => (
-            <article key={story.id} className="py-5" style={{ borderColor: "var(--line)" }}>
-              <p className="text-[13px]" style={{ color: "var(--text-2)" }}>
-                {story.lead.domain} · {formatRelativeTime(story.lead.publishedAt)}
-              </p>
-              <a
-                href={story.lead.url}
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className="mt-1.5 line-clamp-3 block text-[17px] font-semibold leading-[23px] tracking-[-0.005em] hover:underline"
-                style={{ color: "var(--text)", textWrap: "balance" }}
-              >
-                {story.lead.title}
-              </a>
-              {story.moreSources > 0 && (
-                <p className="mt-1 text-[13px]" style={{ color: "var(--text-2)" }}>
-                  +{story.moreSources} sources
-                </p>
-              )}
+          stories.map((story) => {
+            const leadWithImg = story.lead as typeof story.lead & { imageUrl?: string };
+            return (
+              <article key={story.id} className="py-5" style={{ borderColor: "var(--line)" }}>
+                <div className="flex items-start gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px]" style={{ color: "var(--text-2)" }}>
+                      {story.lead.domain} · {formatRelativeTime(story.lead.publishedAt)}
+                    </p>
+                    <a
+                      href={story.lead.url}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="mt-1.5 line-clamp-3 block text-[17px] font-semibold leading-[23px] tracking-[-0.005em] hover:underline"
+                      style={{ color: "var(--text)", textWrap: "balance" }}
+                    >
+                      {story.lead.title}
+                    </a>
+                    {story.moreSources > 0 && (
+                      <p className="mt-1 text-[13px]" style={{ color: "var(--text-2)" }}>
+                        +{story.moreSources} sources
+                      </p>
+                    )}
+                  </div>
+                  {leadWithImg.imageUrl && (
+                    <div
+                      className="h-[80px] w-[104px] shrink-0 overflow-hidden rounded-[12px] border"
+                      style={{ backgroundColor: "var(--card)", borderColor: "var(--line)" }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/img?url=${encodeURIComponent(leadWithImg.imageUrl)}`}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
 
               <p
                 className="mt-3 text-[11px] font-medium uppercase tracking-[0.06em]"
@@ -278,7 +301,8 @@ export function NewsFeed({ initialTopic = "" }: { initialTopic?: string }) {
                 ))}
               </div>
             </article>
-          ))
+            );
+          })
         )}
       </div>
 

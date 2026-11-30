@@ -8,7 +8,7 @@ import { buildOutcomesForEvent } from "@/server/providers/polymarket/cardBuilder
 import { normalizeTitleKey, serializeHeadline } from "@/server/matching/headlines";
 import { clusterAndMatchStories } from "@/server/matching/stories";
 import { computeTrendingTopics, searchEventsAndTopics } from "@/server/search/search";
-import { getNewsProvider } from "@/server/providers/news";
+import { getNewsProvider, getTransientArticleImage } from "@/server/providers/news";
 
 const QuerySchema = z.object({
   sort: z.enum(["latest", "active"]).default("latest"),
@@ -223,8 +223,13 @@ export async function GET(request: Request) {
     stories.sort((a, b) => Date.parse(b.lead.publishedAt) - Date.parse(a.lead.publishedAt));
   }
 
+  const enriched = stories.slice(0, 15).map((s) => {
+    const img = getTransientArticleImage(s.lead.url);
+    return img ? { ...s, lead: { ...s.lead, imageUrl: img } } : s;
+  });
+
   return NextResponse.json(
-    { stories: stories.slice(0, 15), nextCursor: null },
+    { stories: enriched, nextCursor: null },
     { headers: { "Cache-Control": "private, max-age=60" } },
   );
 }

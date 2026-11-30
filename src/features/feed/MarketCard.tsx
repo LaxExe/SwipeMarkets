@@ -28,6 +28,8 @@ import { OutcomeRow } from "./OutcomeRow";
 import { Sparkline } from "./Sparkline";
 import { PriceChart } from "@/features/detail/PriceChart";
 
+type HeadlineWithImage = Headline & { imageUrl?: string };
+
 const SLIDES = ["Market", "Headlines", "Chart", "Rules"] as const;
 
 interface MarketCardProps {
@@ -62,7 +64,6 @@ export function MarketCard({
   const queryClient = useQueryClient();
   const [slide, setSlide] = useState(0);
   const [slideDir, setSlideDir] = useState(1);
-  const [newsTab, setNewsTab] = useState<"recent" | "top">("recent");
   const [range, setRange] = useState<PriceHistory["range"]>("1w");
   const [editingTerms, setEditingTerms] = useState(false);
   const [termsDraft, setTermsDraft] = useState("");
@@ -71,7 +72,6 @@ export function MarketCard({
   // Reset to Market slide when card changes
   useEffect(() => {
     setSlide(0);
-    setNewsTab("recent");
     setEditingTerms(false);
   }, [card.eventId]);
 
@@ -92,11 +92,11 @@ export function MarketCard({
     setSlide(clamped);
   };
 
-  // Fetch headlines (recent + top reputable) when active or on Headlines/Chart slide
+  // Fetch headlines (top reputable + recent, each with its own real editorial imageUrl)
   const newsQuery = useQuery<{
-    headlines: Headline[];
-    recent?: Headline[];
-    top?: Headline[];
+    headlines: HeadlineWithImage[];
+    recent?: HeadlineWithImage[];
+    top?: HeadlineWithImage[];
     terms: string[];
     stale: boolean;
   }>({
@@ -105,30 +105,14 @@ export function MarketCard({
       const res = await fetch(`/api/events/${encodeURIComponent(card.eventId)}/news`);
       if (!res.ok) throw new Error("Failed");
       return (await res.json()) as {
-        headlines: Headline[];
-        recent?: Headline[];
-        top?: Headline[];
+        headlines: HeadlineWithImage[];
+        recent?: HeadlineWithImage[];
+        top?: HeadlineWithImage[];
         terms: string[];
         stale: boolean;
       };
     },
     enabled: isActive || slide >= 1,
-  });
-
-  // Fetch transient web thumbnails for headlines (never saved to disk/DB, streamed via /api/img)
-  const imageQueryTerm =
-    newsQuery.data?.terms?.[0] ?? card.topics[0]?.label ?? card.category;
-  const imagesQuery = useQuery<{ images: string[] }>({
-    queryKey: ["news-images", imageQueryTerm],
-    queryFn: async () => {
-      const res = await fetch(
-        `/api/news/images?q=${encodeURIComponent(imageQueryTerm)}`,
-      );
-      if (!res.ok) return { images: [] };
-      return (await res.json()) as { images: string[] };
-    },
-    enabled: isActive && slide === 1 && Boolean(imageQueryTerm),
-    staleTime: 30 * 60 * 1000,
   });
 
   const historyQuery = useQuery<PriceHistory>({
@@ -215,10 +199,12 @@ export function MarketCard({
   const metaBottom = [formatVolume(card.volume24h), endStr].filter(Boolean).join(" · ");
   const longQuestion = card.question.length > 85;
   const extraCount = Math.max(0, card.outcomeCount - card.outcomes.length);
-  const recentHeadlines = newsQuery.data?.recent ?? newsQuery.data?.headlines ?? [];
-  const topHeadlines = newsQuery.data?.top ?? recentHeadlines;
-  const headlines = newsTab === "top" ? topHeadlines : recentHeadlines;
-  const webImages = imagesQuery.data?.images ?? [];
+  const topHeadlines = newsQuery.data?.top ?? [];
+  const topUrls = new Set(topHeadlines.map((h) => h.url));
+  const recentHeadlines = (newsQuery.data?.recent ?? newsQuery.data?.headlines ?? []).filter(
+    (h) => !topUrls.has(h.url),
+  );
+  const headlines = [...topHeadlines, ...recentHeadlines];
 
   const srSummary = [
     card.question,
@@ -431,7 +417,7 @@ export function MarketCard({
               </motion.div>
             )}
 
-            {/* SLIDE 1: HEADLINES WITH STREAMED WEB PICTURES (NEVER SAVED) */}
+            {/* SLIDE 1: HEADLINES — TOP SOURCES FIRST, THEN RECENT UNDERNEATH */}
             {slide === 1 && (
               <motion.div
                 key="slide-headlines"
@@ -442,33 +428,17 @@ export function MarketCard({
                 transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
                 className="flex h-full flex-col py-2"
               >
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <div
-                    className="inline-flex rounded-[8px] p-0.5"
-                    style={{ backgroundColor: "var(--card-2)" }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setNewsTab("recent")}
-                      className="h-7 rounded-[6px] px-3 text-[12px] font-medium"
-                      style={{
-                        backgroundColor: newsTab === "recent" ? "var(--text)" : "transparent",
-                        color: newsTab === "recent" ? "var(--bg)" : "var(--text-2)",
-                      }}
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <p
+                      className="text-[11px] font-medium uppercase tracking-[0.06em]"
+                      style={{ color: "var(--text-3)" }}
                     >
-                      Recent
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewsTab("top")}
-                      className="h-7 rounded-[6px] px-3 text-[12px] font-medium"
-                      style={{
-                        backgroundColor: newsTab === "top" ? "var(--text)" : "transparent",
-                        color: newsTab === "top" ? "var(--bg)" : "var(--text-2)",
-                      }}
-                    >
-                      Top sources
-                    </button>
+                      {copy.publishedAround}
+                    </p>
+                    <p className="mt-0.5 line-clamp-1 text-[13px]" style={{ color: "var(--text-2)" }}>
+                      {card.question}
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -483,14 +453,6 @@ export function MarketCard({
                     <SlidersHorizontal size={15} />
                   </button>
                 </div>
-
-                <p
-                  className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.06em]"
-                  style={{ color: "var(--text-3)" }}
-                >
-                  {newsTab === "top" ? "Reputable sources · " : ""}
-                  {copy.publishedAround}
-                </p>
 
                 {editingTerms && (
                   <div className="mb-3 flex gap-2">
@@ -521,7 +483,7 @@ export function MarketCard({
                   </div>
                 )}
 
-                <div className="flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+                <div className="flex-1 space-y-4 overflow-y-auto pr-0.5">
                   {newsQuery.isLoading ? (
                     Array.from({ length: 3 }).map((_, i) => (
                       <div
@@ -548,56 +510,134 @@ export function MarketCard({
                       </button>
                     </div>
                   ) : (
-                    headlines.map((h, i) => {
-                      const imgUrl = webImages[i % Math.max(1, webImages.length)];
-                      return (
-                        <a
-                          key={h.url}
-                          href={h.url}
-                          target="_blank"
-                          rel="noopener noreferrer nofollow"
-                          onClick={() => onOpenArticle(card.eventId)}
-                          className="flex items-stretch gap-3 overflow-hidden rounded-[14px] border p-3 transition-colors"
-                          style={{ backgroundColor: "var(--card-2)", borderColor: "var(--line)" }}
-                        >
-                          {imgUrl && (
-                            <div
-                              className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[10px]"
-                              style={{ backgroundColor: "var(--bg)" }}
-                            >
-                              {/* Streamed pass-through image via /api/img (never saved to disk/DB) */}
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={`/api/img?url=${encodeURIComponent(imgUrl)}`}
-                                alt=""
-                                loading="lazy"
-                                className="h-full w-full object-cover"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = "none";
+                    <>
+                      {/* 1. Top sources first */}
+                      {topHeadlines.length > 0 && (
+                        <div>
+                          <p
+                            className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em]"
+                            style={{ color: "var(--text-2)" }}
+                          >
+                            Top sources
+                          </p>
+                          <div className="space-y-2">
+                            {topHeadlines.map((h) => (
+                              <a
+                                key={h.url}
+                                href={h.url}
+                                target="_blank"
+                                rel="noopener noreferrer nofollow"
+                                onClick={() => onOpenArticle(card.eventId)}
+                                className="flex items-stretch gap-3 overflow-hidden rounded-[14px] border p-3 transition-colors"
+                                style={{
+                                  backgroundColor: "var(--card-2)",
+                                  borderColor: "var(--line)",
                                 }}
-                              />
-                            </div>
-                          )}
-                          <div className="flex min-w-0 flex-1 flex-col justify-between">
-                            <p
-                              className="line-clamp-2 text-[14px] font-medium leading-[19px]"
-                              style={{ color: "var(--text)" }}
-                            >
-                              {h.title}
-                            </p>
-                            <div
-                              className="mt-1.5 flex items-center justify-between text-[12px]"
-                              style={{ color: "var(--text-2)" }}
-                            >
-                              <span className="truncate">
-                                {h.domain} · {formatRelativeTime(h.publishedAt)}
-                              </span>
-                              <ExternalLink size={12} className="shrink-0" />
-                            </div>
+                              >
+                                {h.imageUrl && (
+                                  <div
+                                    className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[10px]"
+                                    style={{ backgroundColor: "var(--bg)" }}
+                                  >
+                                    {/* Real per-article thumbnail streamed via /api/img (never saved) */}
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={`/api/img?url=${encodeURIComponent(h.imageUrl)}`}
+                                      alt=""
+                                      loading="lazy"
+                                      className="h-full w-full object-cover"
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = "none";
+                                      }}
+                                    />
+                                  </div>
+                                )}
+                                <div className="flex min-w-0 flex-1 flex-col justify-between">
+                                  <p
+                                    className="line-clamp-2 text-[14px] font-medium leading-[19px]"
+                                    style={{ color: "var(--text)" }}
+                                  >
+                                    {h.title}
+                                  </p>
+                                  <div
+                                    className="mt-1.5 flex items-center justify-between text-[12px]"
+                                    style={{ color: "var(--text-2)" }}
+                                  >
+                                    <span className="truncate">
+                                      {h.domain} · {formatRelativeTime(h.publishedAt)}
+                                    </span>
+                                    <ExternalLink size={12} className="shrink-0" />
+                                  </div>
+                                </div>
+                              </a>
+                            ))}
                           </div>
-                        </a>
-                      );
-                    })
+                        </div>
+                      )}
+
+                      {/* 2. Recent articles underneath */}
+                      {recentHeadlines.length > 0 && (
+                        <div>
+                          <p
+                            className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em]"
+                            style={{ color: "var(--text-3)" }}
+                          >
+                            Recent
+                          </p>
+                          <div className="space-y-2">
+                            {recentHeadlines.map((h) => (
+                              <a
+                                key={h.url}
+                                href={h.url}
+                                target="_blank"
+                                rel="noopener noreferrer nofollow"
+                                onClick={() => onOpenArticle(card.eventId)}
+                                className="flex items-stretch gap-3 overflow-hidden rounded-[14px] border p-3 transition-colors"
+                                style={{
+                                  backgroundColor: "var(--card-2)",
+                                  borderColor: "var(--line)",
+                                }}
+                              >
+                                {h.imageUrl && (
+                                  <div
+                                    className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[10px]"
+                                    style={{ backgroundColor: "var(--bg)" }}
+                                  >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={`/api/img?url=${encodeURIComponent(h.imageUrl)}`}
+                                      alt=""
+                                      loading="lazy"
+                                      className="h-full w-full object-cover"
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = "none";
+                                      }}
+                                    />
+                                  </div>
+                                )}
+                                <div className="flex min-w-0 flex-1 flex-col justify-between">
+                                  <p
+                                    className="line-clamp-2 text-[14px] font-medium leading-[19px]"
+                                    style={{ color: "var(--text)" }}
+                                  >
+                                    {h.title}
+                                  </p>
+                                  <div
+                                    className="mt-1.5 flex items-center justify-between text-[12px]"
+                                    style={{ color: "var(--text-2)" }}
+                                  >
+                                    <span className="truncate">
+                                      {h.domain} · {formatRelativeTime(h.publishedAt)}
+                                    </span>
+                                    <ExternalLink size={12} className="shrink-0" />
+                                  </div>
+                                </div>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </motion.div>
