@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-:root {
+:root,
+[data-theme="dark"] {
   --bg: #0b0b0c;
   --bg-desktop: #060607;
   --card: #131316;
@@ -15,6 +16,22 @@
   --warn: #f0a43a;
   --scrim: rgba(0, 0, 0, 0.68);
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+[data-theme="light"] {
+  --bg: #f7f7f8;
+  --bg-desktop: #efeff1;
+  --card: #ffffff;
+  --card-2: #f1f1f3;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.15);
+  --text: #111113;
+  --text-2: #5c5c64;
+  --text-3: #8a8a94;
+  --up: #15803d;
+  --down: #dc2626;
+  --warn: #b45309;
+  --scrim: rgba(0, 0, 0, 0.42);
 }
 
 * {
@@ -40,6 +57,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
   overflow-x: hidden;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 @media (max-width: 1023px) {

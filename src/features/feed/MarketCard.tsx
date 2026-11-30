@@ -62,6 +62,7 @@ export function MarketCard({
   const queryClient = useQueryClient();
   const [slide, setSlide] = useState(0);
   const [slideDir, setSlideDir] = useState(1);
+  const [newsTab, setNewsTab] = useState<"recent" | "top">("recent");
   const [range, setRange] = useState<PriceHistory["range"]>("1w");
   const [editingTerms, setEditingTerms] = useState(false);
   const [termsDraft, setTermsDraft] = useState("");
@@ -70,6 +71,7 @@ export function MarketCard({
   // Reset to Market slide when card changes
   useEffect(() => {
     setSlide(0);
+    setNewsTab("recent");
     setEditingTerms(false);
   }, [card.eventId]);
 
@@ -90,13 +92,25 @@ export function MarketCard({
     setSlide(clamped);
   };
 
-  // Fetch headlines when active or on Headlines/Chart slide
-  const newsQuery = useQuery<{ headlines: Headline[]; terms: string[]; stale: boolean }>({
+  // Fetch headlines (recent + top reputable) when active or on Headlines/Chart slide
+  const newsQuery = useQuery<{
+    headlines: Headline[];
+    recent?: Headline[];
+    top?: Headline[];
+    terms: string[];
+    stale: boolean;
+  }>({
     queryKey: ["news", card.eventId],
     queryFn: async () => {
       const res = await fetch(`/api/events/${encodeURIComponent(card.eventId)}/news`);
       if (!res.ok) throw new Error("Failed");
-      return (await res.json()) as { headlines: Headline[]; terms: string[]; stale: boolean };
+      return (await res.json()) as {
+        headlines: Headline[];
+        recent?: Headline[];
+        top?: Headline[];
+        terms: string[];
+        stale: boolean;
+      };
     },
     enabled: isActive || slide >= 1,
   });
@@ -146,7 +160,7 @@ export function MarketCard({
       if (!res.ok) throw new Error("Failed");
       return (await res.json()) as EventDetail;
     },
-    enabled: isActive && slide === 3,
+    enabled: isActive && (slide === 2 || slide === 3),
   });
 
   const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
@@ -201,7 +215,9 @@ export function MarketCard({
   const metaBottom = [formatVolume(card.volume24h), endStr].filter(Boolean).join(" · ");
   const longQuestion = card.question.length > 85;
   const extraCount = Math.max(0, card.outcomeCount - card.outcomes.length);
-  const headlines = newsQuery.data?.headlines ?? [];
+  const recentHeadlines = newsQuery.data?.recent ?? newsQuery.data?.headlines ?? [];
+  const topHeadlines = newsQuery.data?.top ?? recentHeadlines;
+  const headlines = newsTab === "top" ? topHeadlines : recentHeadlines;
   const webImages = imagesQuery.data?.images ?? [];
 
   const srSummary = [
@@ -304,17 +320,37 @@ export function MarketCard({
                 </div>
 
                 <div className="my-auto py-2">
-                  <h2
-                    id={`q-${card.eventId}`}
-                    className={
-                      longQuestion
-                        ? "text-[24px] font-semibold leading-[29px] tracking-[-0.02em]"
-                        : "text-[28px] font-semibold leading-[33px] tracking-[-0.022em]"
-                    }
-                    style={{ color: "var(--text)", textWrap: "balance" }}
-                  >
-                    {card.question}
-                  </h2>
+                  <div className="flex items-start gap-3.5">
+                    {card.imageUrl && (
+                      <div
+                        className="mt-0.5 h-12 w-12 shrink-0 overflow-hidden rounded-[12px] border"
+                        style={{ backgroundColor: "var(--card-2)", borderColor: "var(--line)" }}
+                      >
+                        {/* Polymarket event image streamed via /api/img (never saved) */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`/api/img?url=${encodeURIComponent(card.imageUrl)}`}
+                          alt=""
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
+                        />
+                      </div>
+                    )}
+                    <h2
+                      id={`q-${card.eventId}`}
+                      className={
+                        longQuestion
+                          ? "flex-1 text-[23px] font-semibold leading-[28px] tracking-[-0.02em]"
+                          : "flex-1 text-[26px] font-semibold leading-[31px] tracking-[-0.022em]"
+                      }
+                      style={{ color: "var(--text)", textWrap: "balance" }}
+                    >
+                      {card.question}
+                    </h2>
+                  </div>
 
                   {leading && (
                     <div
@@ -406,17 +442,33 @@ export function MarketCard({
                 transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
                 className="flex h-full flex-col py-2"
               >
-                <div className="mb-3 flex items-center justify-between">
-                  <div>
-                    <p
-                      className="text-[11px] font-medium uppercase tracking-[0.06em]"
-                      style={{ color: "var(--text-3)" }}
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <div
+                    className="inline-flex rounded-[8px] p-0.5"
+                    style={{ backgroundColor: "var(--card-2)" }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setNewsTab("recent")}
+                      className="h-7 rounded-[6px] px-3 text-[12px] font-medium"
+                      style={{
+                        backgroundColor: newsTab === "recent" ? "var(--text)" : "transparent",
+                        color: newsTab === "recent" ? "var(--bg)" : "var(--text-2)",
+                      }}
                     >
-                      {copy.publishedAround}
-                    </p>
-                    <p className="mt-0.5 line-clamp-1 text-[13px]" style={{ color: "var(--text-2)" }}>
-                      {card.question}
-                    </p>
+                      Recent
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewsTab("top")}
+                      className="h-7 rounded-[6px] px-3 text-[12px] font-medium"
+                      style={{
+                        backgroundColor: newsTab === "top" ? "var(--text)" : "transparent",
+                        color: newsTab === "top" ? "var(--bg)" : "var(--text-2)",
+                      }}
+                    >
+                      Top sources
+                    </button>
                   </div>
                   <button
                     type="button"
@@ -431,6 +483,14 @@ export function MarketCard({
                     <SlidersHorizontal size={15} />
                   </button>
                 </div>
+
+                <p
+                  className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.06em]"
+                  style={{ color: "var(--text-3)" }}
+                >
+                  {newsTab === "top" ? "Reputable sources · " : ""}
+                  {copy.publishedAround}
+                </p>
 
                 {editingTerms && (
                   <div className="mb-3 flex gap-2">
@@ -609,6 +669,49 @@ export function MarketCard({
                       </div>
                     </div>
                   </div>
+
+                  {/* Other related bets available */}
+                  {detailQuery.data && detailQuery.data.similar.length > 0 && (
+                    <div className="border-t pt-4" style={{ borderColor: "var(--line)" }}>
+                      <div className="mb-2 flex items-center justify-between">
+                        <h3 className="text-[13px] font-semibold" style={{ color: "var(--text-2)" }}>
+                          Related markets
+                        </h3>
+                        <span
+                          className="text-[11px] font-medium uppercase tracking-[0.06em]"
+                          style={{ color: "var(--text-3)" }}
+                        >
+                          {copy.marketPrice}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {detailQuery.data.similar.slice(0, 4).map((sim) => (
+                          <button
+                            key={sim.eventId}
+                            type="button"
+                            onClick={() => onSelectEvent?.(sim.eventId)}
+                            className="flex w-full items-center justify-between gap-3 rounded-[10px] border px-3 py-2.5 text-left"
+                            style={{ backgroundColor: "var(--card-2)", borderColor: "var(--line)" }}
+                          >
+                            <span
+                              className="line-clamp-1 flex-1 text-[13px]"
+                              style={{ color: "var(--text)" }}
+                            >
+                              {sim.question}
+                            </span>
+                            {sim.outcomes[0] && (
+                              <span
+                                className="shrink-0 text-[13px] font-semibold tabular-nums"
+                                style={{ color: "var(--text)" }}
+                              >
+                                {sim.outcomes[0].label} {formatPricePct(sim.outcomes[0].price)}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <p className="pt-2 text-[11px]" style={{ color: "var(--text-3)" }}>
                   {copy.footer}

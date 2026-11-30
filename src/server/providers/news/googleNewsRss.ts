@@ -100,7 +100,8 @@ export class GoogleNewsRssProvider implements NewsProvider {
       .slice(0, 4);
     if (terms.length === 0) return { articles: [], stale: false };
 
-    const whenPart = q.timespan === "1d" ? " when:2d" : " when:7d";
+    const whenPart =
+      q.timespan === "1d" ? " when:2d" : q.timespan === "7d" ? " when:7d" : "";
     const queryStr =
       terms.map((t) => (t.includes(" ") ? `"${t}"` : t)).join(" OR ") + whenPart;
 

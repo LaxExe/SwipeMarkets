@@ -10,6 +10,7 @@ import type { CardView, FeedPage, SignalResponse } from "@/shared/types";
 import { copy } from "@/shared/copy";
 import { useSession } from "@/stores/session";
 import { CardSkeleton } from "@/components/ui/CardSkeleton";
+import { ThemeToggleButton } from "@/components/ThemeToggle";
 import { MarketCard } from "./MarketCard";
 import { QuickMenuSheet } from "./QuickMenuSheet";
 import { FeedSwitcherSheet } from "./FeedSwitcherSheet";
@@ -21,7 +22,7 @@ export function ReelsView({
   startAt,
   title = copy.tabForYou,
 }: {
-  tab?: "foryou" | "sports" | "custom" | "saved" | "explore";
+  tab?: "foryou" | "trending" | "sports" | "custom" | "saved" | "explore";
   feedId?: string;
   startAt?: string;
   title?: string;
@@ -197,6 +198,8 @@ export function ReelsView({
     setRefreshing(true);
     try {
       setRemovedIds(new Set());
+      // Trigger a fresh live sync on the server in live mode
+      await fetch(`/api/feed?tab=${encodeURIComponent(tab)}&refresh=1`);
       await queryClient.invalidateQueries({ queryKey: ["feed", tab, feedId ?? ""] });
       await feedQuery.refetch();
       scrollToIndex(0);
@@ -427,6 +430,9 @@ export function ReelsView({
         </button>
 
         <div className="flex items-center gap-1.5">
+          <div className="lg:hidden">
+            <ThemeToggleButton compact />
+          </div>
           <button
             type="button"
             aria-label="Refresh feed"
@@ -598,6 +604,7 @@ export function ReelsView({
       {/* Feed switcher & editor */}
       <FeedSwitcherSheet
         open={switcherOpen}
+        activeTab={tab}
         activeFeedId={feedId}
         onClose={() => setSwitcherOpen(false)}
         onNewFeed={() => setEditorOpen(true)}

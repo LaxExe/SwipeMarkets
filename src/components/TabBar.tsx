@@ -2,11 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Compass, Home, Newspaper, Trophy, UserCircle } from "lucide-react";
+import { Compass, Flame, Home, Newspaper, Trophy, UserCircle } from "lucide-react";
 import { copy } from "@/shared/copy";
 import { SampleDataBadge } from "@/components/SampleDataBadge";
+import { ThemeToggleButton } from "@/components/ThemeToggle";
 
-const TABS = [
+const DESKTOP_TABS = [
+  { href: "/", label: copy.tabForYou, icon: Home },
+  { href: "/trending", label: "Top & Trending", icon: Flame },
+  { href: "/explore", label: copy.tabExplore, icon: Compass },
+  { href: "/news", label: copy.tabNews, icon: Newspaper },
+  { href: "/sports", label: copy.tabSports, icon: Trophy },
+  { href: "/profile", label: copy.tabProfile, icon: UserCircle },
+] as const;
+
+const MOBILE_TABS = [
   { href: "/", label: copy.tabForYou, icon: Home },
   { href: "/explore", label: copy.tabExplore, icon: Compass },
   { href: "/news", label: copy.tabNews, icon: Newspaper },
@@ -37,7 +47,7 @@ export function TabBar({ isFixtures = false }: { isFixtures?: boolean }) {
           </div>
 
           <nav className="space-y-1">
-            {TABS.map(({ href, label, icon: Icon }) => {
+            {DESKTOP_TABS.map(({ href, label, icon: Icon }) => {
               const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (
                 <Link
@@ -59,11 +69,14 @@ export function TabBar({ isFixtures = false }: { isFixtures?: boolean }) {
           </nav>
         </div>
 
-        <div className="space-y-3 px-3">
-          {isFixtures && <SampleDataBadge show />}
-          <p className="text-[11px] leading-[15px]" style={{ color: "var(--text-3)" }}>
-            {copy.footer}
-          </p>
+        <div className="space-y-3">
+          <ThemeToggleButton />
+          <div className="space-y-2 px-3">
+            {isFixtures && <SampleDataBadge show />}
+            <p className="text-[11px] leading-[15px]" style={{ color: "var(--text-3)" }}>
+              {copy.footer}
+            </p>
+          </div>
         </div>
       </aside>
 
@@ -78,7 +91,7 @@ export function TabBar({ isFixtures = false }: { isFixtures?: boolean }) {
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
         }}
       >
-        {TABS.map(({ href, label, icon: Icon }) => {
+        {MOBILE_TABS.map(({ href, label, icon: Icon }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <Link

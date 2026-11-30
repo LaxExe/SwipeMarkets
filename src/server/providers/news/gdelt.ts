@@ -178,7 +178,7 @@ export class GdeltNewsQueue {
     url.searchParams.set("query", buildGdeltQuery(entry.query.terms));
     url.searchParams.set("mode", "artlist");
     url.searchParams.set("format", "json");
-    url.searchParams.set("timespan", entry.query.timespan);
+    url.searchParams.set("timespan", entry.query.timespan === "all" ? "3m" : entry.query.timespan);
     url.searchParams.set("maxrecords", String(Math.min(250, Math.max(1, entry.query.max))));
     url.searchParams.set("sort", entry.query.timespan === "1d" ? "datedesc" : "hybridrel");
 

@@ -145,7 +145,7 @@ export interface NewsProvider {
 
 export interface NewsQuery {
   terms: string[];
-  timespan: "1d" | "7d";
+  timespan: "1d" | "7d" | "all";
   max: number;
   priority: "high" | "low";
 }

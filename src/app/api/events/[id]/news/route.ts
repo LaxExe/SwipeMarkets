@@ -1,10 +1,101 @@
 import { NextResponse } from "next/server";
 import { NEWS_LOOKBACK } from "@/shared/constants";
+import type { Headline } from "@/shared/types";
 import { getDb } from "@/server/db";
 import { ensureSeededIfFixtures, guardRequest, notFound } from "@/server/apiHelpers";
 import { extractKeyTerms } from "@/server/matching/keywords";
-import { filterAndRankHeadlines, serializeHeadline } from "@/server/matching/headlines";
+import {
+  filterAndRankHeadlines,
+  serializeHeadline,
+  titleMatchesTerm,
+} from "@/server/matching/headlines";
 import { getNewsProvider } from "@/server/providers/news";
+
+const REPUTABLE_DOMAINS = new Set([
+  "reuters.com",
+  "apnews.com",
+  "bbc.com",
+  "bbc.co.uk",
+  "bloomberg.com",
+  "wsj.com",
+  "ft.com",
+  "nytimes.com",
+  "washingtonpost.com",
+  "economist.com",
+  "cnbc.com",
+  "theguardian.com",
+  "espn.com",
+  "theathletic.com",
+  "theglobeandmail.com",
+  "cbc.ca",
+  "techcrunch.com",
+  "theverge.com",
+  "forbes.com",
+  "axios.com",
+  "politico.com",
+  "npr.org",
+  "coindesk.com",
+  "theblock.co",
+  "cnn.com",
+  "abcnews.go.com",
+  "cbsnews.com",
+  "nbcnews.com",
+  "aljazeera.com",
+  "barrons.com",
+  "marketwatch.com",
+  "yahoo.com",
+  "finance.yahoo.com",
+]);
+
+function isReputableDomain(domain: string): boolean {
+  const clean = domain.toLowerCase().replace(/^www\./, "");
+  if (REPUTABLE_DOMAINS.has(clean)) return true;
+  for (const rep of REPUTABLE_DOMAINS) {
+    if (clean.endsWith(`.${rep}`)) return true;
+  }
+  return false;
+}
+
+function selectTopReputableHeadlines(
+  articles: Headline[],
+  terms: string[],
+  question: string,
+): Headline[] {
+  const questionTerms = question
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 4);
+
+  const seen = new Set<string>();
+  const scored: Array<{ headline: Headline; score: number }> = [];
+
+  for (const art of articles) {
+    if (seen.has(art.url)) continue;
+    seen.add(art.url);
+    const titleLow = art.title.toLowerCase();
+    const reputable = isReputableDomain(art.domain);
+
+    let termHits = 0;
+    for (const t of terms) {
+      if (titleMatchesTerm(titleLow, t)) termHits += 1;
+    }
+    let questionHits = 0;
+    for (const w of questionTerms) {
+      if (titleLow.includes(w)) questionHits += 1;
+    }
+
+    const relevance = termHits * 3 + Math.min(3, questionHits);
+    if (relevance === 0) continue;
+
+    // Heavily favor reputable outlets directly discussing the bet
+    const score = (reputable ? 10 : 0) + relevance;
+    scored.push({ headline: serializeHeadline(art), score });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 5).map((s) => s.headline);
+}
 
 export async function GET(
   request: Request,
@@ -38,29 +129,42 @@ export async function GET(
   });
 
   const provider = getNewsProvider();
-  const res = await provider.search({
-    terms,
-    timespan: NEWS_LOOKBACK,
-    max: 30,
-    priority,
-  });
+  const [recentRes, topRes] = await Promise.all([
+    provider.search({
+      terms,
+      timespan: NEWS_LOOKBACK,
+      max: 25,
+      priority,
+    }),
+    provider.search({
+      terms,
+      timespan: "all",
+      max: 30,
+      priority,
+    }),
+  ]);
 
-  const ranked = filterAndRankHeadlines(
-    res.articles,
+  const rankedRecent = filterAndRankHeadlines(
+    recentRes.articles,
     terms,
     event.topics.map((t) => t.label),
   );
 
-  // If strict multi-term filter returned 0 but provider returned articles, keep top 5 matching any term
-  const finalHeadlines =
-    ranked.length > 0
-      ? ranked.map((r) => serializeHeadline(r.headline))
-      : res.articles.slice(0, 5).map(serializeHeadline);
+  const recentHeadlines =
+    rankedRecent.length > 0
+      ? rankedRecent.map((r) => serializeHeadline(r.headline))
+      : recentRes.articles.slice(0, 5).map(serializeHeadline);
 
-  if (ranked.length > 0 && !override) {
+  const topHeadlines = selectTopReputableHeadlines(
+    [...topRes.articles, ...recentRes.articles],
+    terms,
+    event.title,
+  );
+
+  if (rankedRecent.length > 0 && !override) {
     await db.replaceArticleLinksForEvent(
       event.id,
-      ranked.map((r) => ({
+      rankedRecent.map((r) => ({
         articleUrl: r.headline.url,
         eventId: event.id,
         score: r.score,
@@ -71,9 +175,11 @@ export async function GET(
 
   return NextResponse.json(
     {
-      headlines: finalHeadlines,
+      headlines: recentHeadlines,
+      recent: recentHeadlines,
+      top: topHeadlines.length > 0 ? topHeadlines : recentHeadlines,
       terms,
-      stale: res.stale,
+      stale: recentRes.stale && topRes.stale,
     },
     { headers: { "Cache-Control": "private, max-age=60" } },
   );

@@ -185,12 +185,18 @@ export function normalizeEvent(
   const seriesId = ev.series?.[0]?.id ?? ev.seriesSlug ?? null;
   const openMarkets = markets.filter(isMarketOpen);
 
+  const rawImage = ev.image ?? ev.icon ?? null;
+  const safeImageUrl =
+    rawImage && typeof rawImage === "string" && rawImage.startsWith("https://")
+      ? rawImage
+      : null;
+
   const event: EventDoc = {
     id: ev.id,
     slug: ev.slug ?? ev.id,
     title,
     description: ev.description ? stripHtmlAndClean(ev.description, 4000) : null,
-    imageUrl: null, // Default per §24: flat backgrounds, no external images (R2)
+    imageUrl: safeImageUrl,
     category,
     topics,
     seriesId,

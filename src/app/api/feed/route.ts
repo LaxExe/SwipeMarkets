@@ -13,11 +13,12 @@ import { matchCustomFeed } from "@/server/search/customFeeds";
 import { runSyncEvents } from "@/worker/jobs/syncEvents";
 
 const QuerySchema = z.object({
-  tab: z.enum(["foryou", "sports", "custom", "saved", "explore"]).default("foryou"),
+  tab: z.enum(["foryou", "trending", "sports", "custom", "saved", "explore"]).default("foryou"),
   feedId: z.string().max(64).optional(),
   cursor: z.string().max(4096).optional(),
   startAt: z.string().max(128).optional(),
   widened: z.enum(["0", "1"]).optional(),
+  refresh: z.enum(["0", "1"]).optional(),
 });
 
 interface CursorPayload {
@@ -67,6 +68,7 @@ export async function GET(request: Request) {
     cursor: url.searchParams.get("cursor") ?? undefined,
     startAt: url.searchParams.get("startAt") ?? undefined,
     widened: url.searchParams.get("widened") ?? undefined,
+    refresh: url.searchParams.get("refresh") ?? undefined,
   });
   if (!parsed.success) {
     return badRequest("Invalid feed query parameters");
@@ -77,8 +79,15 @@ export async function GET(request: Request) {
 
   let stale = false;
   const counts = await db.getCounts();
-  if (counts.openEvents === 0 && getDataMode() === "live") {
-    const sync = await runSyncEvents({ db, maxPages: 3 });
+  const latestSyncsBefore = await db.getLatestSyncRuns();
+  const lastLiveSync = latestSyncsBefore.syncEvents;
+  const syncAgeMs = lastLiveSync ? Date.now() - Date.parse(lastLiveSync.startedAt) : Infinity;
+
+  if (
+    getDataMode() === "live" &&
+    (counts.openEvents === 0 || parsed.data.refresh === "1" || syncAgeMs > 5 * 60 * 1000)
+  ) {
+    const sync = await runSyncEvents({ db, maxPages: 4 });
     if (!sync.ok) stale = true;
   }
 
@@ -178,6 +187,41 @@ export async function GET(request: Request) {
     });
 
     hasMore = scored.length > mixed.length;
+  } else if (parsed.data.tab === "trending") {
+    // Top & Trending: pure 24h volume + 24h price movement (no personalisation bias)
+    const topPool = openEvents.slice(0, 200);
+    const marketsMap = await db.getMarketsByEventIds(topPool.map((e) => e.id));
+    const logVols = topPool.map((e) => Math.log10(1 + Math.max(0, e.volume24h)));
+    const minLog = logVols.length > 0 ? Math.min(...logVols) : 0;
+    const maxLog = logVols.length > 0 ? Math.max(...logVols) : 1;
+    const span = maxLog - minLog;
+
+    const ranked = topPool
+      .map((event, idx) => {
+        const markets = marketsMap.get(event.id) ?? [];
+        if (markets.length === 0) return null;
+        const card = buildCardView({
+          event,
+          markets,
+          saved: savedIds.has(event.id),
+          reason: { kind: "popular" },
+          sample,
+        });
+        const activity = span > 0 ? (logVols[idx]! - minLog) / span : 0.5;
+        const move = Math.min(1, Math.abs(card.outcomes[0]?.change24h ?? 0) / 0.15);
+        const trendScore = 0.65 * activity + 0.35 * move;
+        return { card, trendScore };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((a, b) => b.trendScore - a.trendScore || b.card.volume24h - a.card.volume24h);
+
+    const start = page * PAGE_SIZE;
+    const slice = ranked.slice(start, start + PAGE_SIZE);
+    hasMore = start + PAGE_SIZE < ranked.length;
+    cards = slice.map((x) => {
+      returnedIds.push(x.card.eventId);
+      return x.card;
+    });
   } else if (parsed.data.tab === "custom" && parsed.data.feedId) {
     const customFeed = await db.getCustomFeed(deviceId, parsed.data.feedId);
     if (customFeed) {

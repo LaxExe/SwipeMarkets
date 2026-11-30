@@ -64,7 +64,7 @@ export function buildCardView(params: {
     sparkline: params.sparkline ?? [],
     volume24h: event.volume24h,
     endDate: event.endDate,
-    imageUrl: null,
+    imageUrl: event.imageUrl ?? null,
     isSports: event.isSports,
     pricesAsOf,
     saved: params.saved ?? false,

@@ -9,11 +9,13 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 
 export function FeedSwitcherSheet({
   open,
+  activeTab,
   activeFeedId,
   onClose,
   onNewFeed,
 }: {
   open: boolean;
+  activeTab?: string;
   activeFeedId?: string;
   onClose: () => void;
   onNewFeed: () => void;
@@ -44,7 +46,20 @@ export function FeedSwitcherSheet({
           style={{ color: "var(--text)" }}
         >
           <span>{copy.tabForYou}</span>
-          {!activeFeedId && <Check size={16} />}
+          {!activeFeedId && activeTab !== "trending" && <Check size={16} />}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            router.push("/trending");
+          }}
+          className="flex h-14 w-full items-center justify-between text-left text-[15px]"
+          style={{ color: "var(--text)", borderColor: "var(--line)" }}
+        >
+          <span>Top &amp; Trending</span>
+          {activeTab === "trending" && <Check size={16} />}
         </button>
 
         {feeds.map((f) => (

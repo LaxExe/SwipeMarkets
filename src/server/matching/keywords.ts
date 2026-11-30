@@ -164,7 +164,7 @@ export function buildGdeltQuery(terms: string[]): string {
   return `(${parts.join(" OR ")}) sourcelang:english`;
 }
 
-export function buildNewsQueryKey(terms: string[], timespan: "1d" | "7d"): string {
+export function buildNewsQueryKey(terms: string[], timespan: "1d" | "7d" | "all"): string {
   const normalized = [...terms]
     .map((t) => t.trim().toLowerCase())
     .filter(Boolean)
