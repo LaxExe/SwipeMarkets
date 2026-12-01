@@ -75,7 +75,10 @@ export class LocalDataStore implements DataStore {
   private readonly filePath: string | null;
 
   constructor(filePath?: string | null) {
-    this.filePath = filePath === undefined ? (process.env.LOCAL_DB_PATH ?? ".data/local-db.json") : filePath;
+    const defaultPath = process.env.VERCEL
+      ? "/tmp/swipe-markets-local-db.json"
+      : ".data/local-db.json";
+    this.filePath = filePath === undefined ? (process.env.LOCAL_DB_PATH ?? defaultPath) : filePath;
     this.data = this.load();
   }
 
@@ -98,11 +101,15 @@ export class LocalDataStore implements DataStore {
 
   private persist(): void {
     if (!this.filePath) return;
-    const dir = path.dirname(this.filePath);
-    fs.mkdirSync(dir, { recursive: true });
-    const tmp = `${this.filePath}.tmp.${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(this.data), "utf8");
-    fs.renameSync(tmp, this.filePath);
+    try {
+      const dir = path.dirname(this.filePath);
+      fs.mkdirSync(dir, { recursive: true });
+      const tmp = `${this.filePath}.tmp.${process.pid}`;
+      fs.writeFileSync(tmp, JSON.stringify(this.data), "utf8");
+      fs.renameSync(tmp, this.filePath);
+    } catch {
+      // Ignore read-only filesystem errors in serverless runtimes; state remains in memory
+    }
   }
 
   async upsertEvents(events: EventDoc[]): Promise<void> {
