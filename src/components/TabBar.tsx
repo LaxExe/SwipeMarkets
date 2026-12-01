@@ -8,7 +8,7 @@ import { SampleDataBadge } from "@/components/SampleDataBadge";
 import { ThemeToggleButton } from "@/components/ThemeToggle";
 
 const DESKTOP_TABS = [
-  { href: "/", label: copy.tabForYou, icon: Home },
+  { href: "/feed", label: copy.tabForYou, icon: Home },
   { href: "/trending", label: "Top & Trending", icon: Flame },
   { href: "/explore", label: copy.tabExplore, icon: Compass },
   { href: "/news", label: copy.tabNews, icon: Newspaper },
@@ -16,7 +16,7 @@ const DESKTOP_TABS = [
 ] as const;
 
 const MOBILE_TABS = [
-  { href: "/", label: copy.tabForYou, icon: Home },
+  { href: "/feed", label: copy.tabForYou, icon: Home },
   { href: "/explore", label: copy.tabExplore, icon: Compass },
   { href: "/news", label: copy.tabNews, icon: Newspaper },
   { href: "/profile", label: copy.tabProfile, icon: UserCircle },
@@ -46,7 +46,7 @@ export function TabBar({ isFixtures = false }: { isFixtures?: boolean }) {
 
           <nav className="space-y-1">
             {DESKTOP_TABS.map(({ href, label, icon: Icon }) => {
-              const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+              const active = href === "/feed" ? pathname === "/feed" : pathname.startsWith(href);
               return (
                 <Link
                   key={href}
@@ -90,7 +90,7 @@ export function TabBar({ isFixtures = false }: { isFixtures?: boolean }) {
         }}
       >
         {MOBILE_TABS.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const active = href === "/feed" ? pathname === "/feed" : pathname.startsWith(href);
           return (
             <Link
               key={href}

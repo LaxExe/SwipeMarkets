@@ -26,7 +26,7 @@ export default function WelcomePage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ categories: skipped ? [] : picked, skipped }),
       });
-      router.replace("/");
+      router.replace("/feed");
     } finally {
       setSubmitting(false);
     }
