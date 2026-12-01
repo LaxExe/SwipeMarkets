@@ -2,7 +2,7 @@
 
 A mobile-first, read-only prediction market discovery and news platform built for speed, signal, and zero clutter. Inspired by modern short-form feeds, **SwipeMarkets** turns live Polymarket events, multi-outcome probability charts, and matched GDELT news headlines into a personalized, gesture-driven browsing experience backed by Next.js 15, Cloud Firestore, and Vercel Schedules.
 
-**Website:** [lakshman-codes.github.io](https://lakshman-codes.github.io) | **Author:** [Lakshman on GitHub](https://github.com/LaxExe)
+**Live app:** [swipe-markets.vercel.app](https://swipe-markets.vercel.app) | **Website:** [lakshman-codes.github.io](https://lakshman-codes.github.io) | **Author:** [Lakshman on GitHub](https://github.com/LaxExe)
 
 > [!NOTE]
 > **Read-Only Discovery Platform:** SwipeMarkets is strictly read-only. It never handles wallets, deposits, authentication credentials for exchanges, or order execution — it aggregates public market probabilities and related journalism for fast market intelligence.
