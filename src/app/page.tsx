@@ -89,18 +89,17 @@ export default function LandingPage() {
           </div>
 
           <h1 className="text-[40px] font-semibold leading-[1.08] tracking-[-0.03em] sm:text-[52px]">
-            Prediction markets,
+            Follow prediction markets
             <br />
-            <span style={{ color: "var(--text-2)" }}>built to swipe.</span>
+            <span style={{ color: "var(--text-2)" }}>like a feed.</span>
           </h1>
 
           <p
             className="mt-5 max-w-md text-[16px] leading-[1.6]"
             style={{ color: "var(--text-2)" }}
           >
-            Browse live Polymarket probabilities, price history charts, and
-            matched breaking headlines in one fast vertical feed. No wallets,
-            no clutter, just signal.
+            Check live Polymarket odds, price charts, and related news stories
+            side by side. Completely read-only — no wallet or account needed.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -109,7 +108,7 @@ export default function LandingPage() {
               className="inline-flex h-11 items-center gap-2 rounded-full px-6 text-[14px] font-medium transition-opacity hover:opacity-90"
               style={{ backgroundColor: "var(--text)", color: "var(--bg)" }}
             >
-              Start Swiping
+              Open Feed
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
             <Link
